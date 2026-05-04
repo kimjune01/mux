@@ -57,8 +57,8 @@ A permission Mux allows an extension to use in a specific trust context.
 _Avoid_: Requested permission, manifest permission
 
 **Grant Record**:
-A persisted grant set keyed by extension identity and annotated with distribution and requested-permission metadata for drift detection.
-_Avoid_: Package-version grant, manifest permission list
+A persisted record keyed by extension identity that stores the normalized granted permission set (inferred registration plus operational), annotated with distribution and requested-permission metadata for drift detection.
+_Avoid_: Package-version grant, manifest permission list, operational-only grant set
 
 **Global Extension State**:
 The `extensions` block in `~/.mux/config.json` holding enablement and Grant Records for bundled and user-global extensions, schema-versioned for forward/back compat.
@@ -301,8 +301,8 @@ A coherent registry view built from completed root discovery attempts and used f
 _Avoid_: Mutable partial registry
 
 **Snapshot Cache**:
-The on-disk copy of the latest Extension Snapshot at `~/.mux/extension-snapshot.cache.json`, version-checked, atomically written, and used to populate first paint without being trusted for security decisions.
-_Avoid_: Source of truth, security-affecting cache, persistent grant cache
+The on-disk copy of the latest Extension Snapshot at `~/.mux/extension-snapshot.cache.json`, version-checked, atomically written. Populates the inspection path only; the capability path returns empty or built-in-only results until live discovery completes.
+_Avoid_: Source of truth, security-affecting cache, persistent grant cache, capability-path input
 
 **Stale Record**:
 A persisted enablement or Grant Record whose extension is no longer present in the current Extension Snapshot; surfaced in inspection UI for explicit Forget or Keep, never auto-deleted.
@@ -311,6 +311,34 @@ _Avoid_: Silent record deletion, automatic cleanup, ignored persisted state
 **Root Discovery State**:
 The per-root status (`pending`, `running`, `ready`, `failed`) carried inside an Extension Snapshot so UIs can render in-flight discovery and reload progress.
 _Avoid_: Global discovery flag, last-known-good fallback
+
+**Capability Consumer**:
+A built-in Mux subsystem (theme picker, runtime factory, command palette, agent/skill discovery, etc.) that reads Available Contributions from the live registry to render or execute capabilities, distinct from the inspection path.
+_Avoid_: Inspection path consumer, settings-only consumer, snapshot-cache reader
+
+**Inspection Path**:
+The read path used by Settings UI and diagnostics that may render from a Snapshot Cache and may include unavailable contributions for explanation.
+_Avoid_: Capability path, security-derived rendering surface
+
+**Capability Path**:
+The read path used by Capability Consumers; it returns only Available Contributions computed from the live Extension Snapshot, never from the Snapshot Cache.
+_Avoid_: Inspection path, cached availability lookup
+
+**Provisional Descriptor**:
+A descriptor for an inspection-only contribution type whose schema may evolve in breaking ways before the type reaches `available` Contribution Support Level, without bumping descriptor version.
+_Avoid_: Stable descriptor, frozen-on-publish descriptor
+
+**Reserved Extension Identity Prefix**:
+The `mux` and `mux.*` namespace, valid only for Extensions discovered in the bundled root; the Manifest Validator rejects claims to this prefix from non-bundled roots with an `extension.identity.reserved` diagnostic.
+_Avoid_: Soft convention, regex-only enforcement, namespace squat
+
+**Provenance-gated Telemetry**:
+Telemetry identity-field emission that requires both the Reserved Extension Identity Prefix match and bundled-root provenance, so a third-party squatter cannot exfiltrate via the allowlist even if validator enforcement regresses.
+_Avoid_: Regex-only allowlist, namespace-only identity gate
+
+**Extension Activation State**:
+The four-stage v1 lifecycle for a contribution type: `schema-supported` (manifest accepts it), `activation-discovered` (Activation Discovery validates referenced files), `capability-consumed` (a Capability Consumer integrates it), and `inspection-only` (visible in Settings without consumer integration).
+_Avoid_: Available, supported, schema valid
 
 ## Relationships
 
@@ -325,17 +353,21 @@ _Avoid_: Global discovery flag, last-known-good fallback
 - With **Root-isolated Failure**, a failed **Extension Root** provides no **Available Contributions** but does not suppress successful roots.
 - A **Root Discovery Attempt** has its own timeout and does not install packages or load extension code.
 - An **Extension Snapshot** is replaced only with coherent results, not with a mutable partial discovery state, but it carries per-root **Root Discovery State** so UIs can render in-flight discovery without exposing partial activation.
-- A **Snapshot Cache** mirrors the latest Extension Snapshot to disk so first paint can render before discovery completes; it is never trusted for permission or availability decisions.
+- A **Snapshot Cache** mirrors the latest Extension Snapshot to disk so first paint can render before discovery completes; it feeds the **Inspection Path** only and is never read by **Capability Consumers** on the **Capability Path**.
+- The **Capability Path** returns only **Available Contributions** computed from the live Extension Snapshot; cache invalidation includes the mtimes/hashes of Global Extension State and Project-local Extension State files so trust and grant changes are never missed.
+- A **Capability Consumer** integrates an extension contribution type into a built-in Mux surface; v1 has **no** Capability Consumer integration for extension-provided themes, layouts, runtime presets, or commands — those are `inspection-only` until specific migration releases land.
 - An **Extension** has exactly one **Extension Identity** and one **Distribution Identity**.
 - An **Extension Identity Conflict** prevents implicit activation or replacement until resolved.
 - A **Core Extension** is always bundled with Mux, but not every bundled extension is a **Core Extension**.
+- The **Reserved Extension Identity Prefix** (`mux` and `mux.*`) is valid only for Extensions discovered in the bundled root; non-bundled claims are rejected by the Manifest Validator with an `extension.identity.reserved` diagnostic.
+- **Provenance-gated Telemetry** combines the Reserved prefix with bundled-root provenance as a defense-in-depth gate for identity-field emission.
 - An **Extension** declares zero or more **Contributions**.
 - A **Contribution** has a **Contribution Identity** that is globally unique within its contribution type.
 - **Contribution Precedence** ranks extension contribution collisions as trusted project-local, then user-global, then bundled, except protected **Core Extension** contributions.
 - A **Contribution Identity Conflict** makes colliding contributions unavailable unless a future enforced replacement mechanism permits replacement.
 - An **Extension** may list operational **Requested Permissions** in its manifest using `requestedPermissions`.
 - Registration permissions are **Inferred Registration Permissions** materialized from declared contribution types.
-- A **Grant Record** stores granted permissions by **Extension Identity** while preserving **Distribution Identity** and requested-permission metadata for review.
+- A **Grant Record** stores the normalized granted permission set (inferred registration plus operational) by **Extension Identity** while preserving **Distribution Identity** and requested-permission metadata for review; enablement alone never grants registration permissions.
 - **Global Extension State** in `~/.mux/config.json` carries enablement and Grant Records for bundled and user-global extensions; bundled extensions store only `enabled` and have no Grant Records.
 - **Project-local Extension State** in `<project>/.mux/extensions.local.jsonc` carries `rootTrusted` plus per-extension enablement and Grant Records, mirroring the existing `mcp.local.jsonc` convention.
 - A **Contribution** may declare **Contribution Permission Requirements** for the operational permissions it needs.
@@ -349,6 +381,7 @@ _Avoid_: Global discovery flag, last-known-good fallback
 - Contribution availability is atomic unless a schema explicitly models an **Optional Sub-capability**.
 - Stable manifest fields describe supported contracts; code entry-point fields, **Extension Lifecycle Triggers**, and **Extension Relationship Constraints** are excluded until Mux can enforce them.
 - A **Code-bearing Contribution** can be declared only through stable descriptor fields and remains unavailable until supported code execution exists.
+- Inspection-only contribution descriptors in v1 are **Provisional Descriptors**: their schemas may evolve in breaking ways before reaching `available` Contribution Support Level without bumping descriptor version.
 - An **Agent Lifecycle Hook** is a code-bearing contribution and remains inspection-only until supported code execution exists.
 - A **Tool Contribution** remains inspection-only until Mux can provide executable handler support.
 - An **MCP Server Contribution** remains inspection-only in stable v1 and does not modify MCP config or start/connect to servers automatically.
@@ -450,3 +483,13 @@ _Avoid_: Global discovery flag, last-known-good fallback
 - Extension persistence layout was ambiguous; resolved: v1 stores **Global Extension State** under `extensions` in `~/.mux/config.json` and **Project-local Extension State** in `<project>/.mux/extensions.local.jsonc` (gitignored), with schema-versioned records, atomic writes, and self-healing on read.
 - Manifest evolution boundary was ambiguous; resolved: **Manifest Version** bumps only for breaking envelope changes; each contribution type evolves under its own **Descriptor Version**. Additive optional fields produce an `info` diagnostic and are accepted; unknown descriptor versions produce a contribution-level `error` diagnostic without blocking the rest of the manifest.
 - v1 rollout posture was ambiguous between always-on and experimental; resolved: v1 introduces a default-on `EXTENSION_PLATFORM` experiment with a clean disabled state (section hidden, discovery skipped, persisted state preserved for re-enable) and a Governor policy hook for enterprise kill-switch.
+- Contribution Support Level was conflated with consumer integration; resolved: `available` describes platform support, while consumer integration is decided per **Capability Consumer**. v1 has no Capability Consumer integration for extension-provided themes, layouts, runtime presets, or commands; their **Extension Activation State** is `inspection-only` until specific migration releases land.
+- Inspection-only descriptor stability was implied by inclusion in v1 schema; resolved: inspection-only contribution types ship as **Provisional Descriptors** that may evolve in breaking ways before reaching `available` Contribution Support Level without bumping descriptor version.
+- Telemetry first-party boundary was regex-only; resolved: identity-field emission uses **Provenance-gated Telemetry** combining the **Reserved Extension Identity Prefix** match with bundled-root provenance.
+- Reserved `mux.*` identity prefix was a soft convention; resolved: the Manifest Validator enforces the **Reserved Extension Identity Prefix** by rejecting non-bundled claims with an `extension.identity.reserved` diagnostic.
+- Snapshot Cache security boundary was implicit; resolved: the cache populates the **Inspection Path** only; the **Capability Path** uses the live Extension Snapshot, and cache invalidation includes Global/Project-local Extension State mtimes.
+- Grant Record contents were under-specified between operational-only and normalized; resolved: Grant Records store the normalized granted permission set (inferred registration plus operational); enablement alone does not grant registration permissions; the Consent Shortcut (or granular flow) grants the full set.
+- Package-provided extension icons were allowed in the manifest; resolved: v1 removes the manifest `icon` field; inspection UI uses generic icons only; package-provided iconography is deferred until a sanitization design exists.
+- IPC mutator scoping was ambiguous; resolved: all mutators identify the target with `{ rootId, extensionId }`, never with a vague `scope` parameter.
+- Pre-trust project-local discovery scope was implied to read package manifests; resolved: until project trust is granted, project-local discovery performs existence detection only and does not read `package.json`.
+- Bundled extension assembly used `bun install --no-save` language; resolved: assembly is deterministic copy/pack from pre-resolved workspace packages or packed tarballs, with no network access during build.
