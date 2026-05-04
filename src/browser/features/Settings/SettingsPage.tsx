@@ -16,6 +16,7 @@ import {
   Server,
   Lock,
   HeartPulse,
+  Puzzle,
 } from "lucide-react";
 import { useSettings } from "@/browser/contexts/SettingsContext";
 import { useOnboardingPause } from "@/browser/features/SplashScreens/SplashScreenProvider";
@@ -37,6 +38,7 @@ import { ServerAccessSection } from "./Sections/ServerAccessSection";
 import { KeybindsSection } from "./Sections/KeybindsSection";
 import { SecuritySection } from "./Sections/SecuritySection";
 import { HeartbeatSection } from "./Sections/HeartbeatSection";
+import { ExtensionsSection } from "./Sections/ExtensionsSection";
 import type { SettingsSection } from "./types";
 
 const BASE_SECTIONS: SettingsSection[] = [
@@ -69,6 +71,12 @@ const BASE_SECTIONS: SettingsSection[] = [
     label: "MCP",
     icon: <Server className="h-4 w-4" />,
     component: MCPSettingsSection,
+  },
+  {
+    id: "extensions",
+    label: "Extensions",
+    icon: <Puzzle className="h-4 w-4" />,
+    component: ExtensionsSection,
   },
   {
     id: "secrets",
