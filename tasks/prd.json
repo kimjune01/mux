@@ -1,0 +1,641 @@
+{
+  "name": "Mux Extension Platform v1",
+  "description": "Pure-additive v1 release of the Mux Extension Platform: discovery, validation, trust/consent model, settings UI, bundled Platform Demo Extension, and EXTENSION_PLATFORM kill switch. No migration of built-in features in v1; only Skill and Agent contribution types are capability-consumed end-to-end.\n\nWORKFLOW (mandatory for every story in this PRD):\n1. Before writing any implementation code, invoke the `tdd` skill and follow its red → green → refactor loop. Tests come first.\n2. After the implementation is complete and tests are green, invoke the `deslop` skill to remove AI-generated slop (unnecessary comments, defensive checks, inconsistent style) from the changes you just made.\n3. Then invoke the `code-simplifier` skill to refine the changes for clarity, reuse, and maintainability while preserving behavior.\n4. Only after deslop + code-simplifier have both run on this story's changes is the story eligible to be marked passes: true.",
+  "branchName": "ralph/extension-platform-v1",
+  "userStories": [
+    {
+      "id": "US-001",
+      "title": "Define v1 manifest envelope Zod schemas",
+      "description": "As an Extension author, I want a stable v1 manifest envelope schema so that I know what fields to declare and what optional fields fall back to package.json.",
+      "acceptanceCriteria": [
+        "Add Zod schema for the v1 manifest envelope with REQUIRED fields: manifestVersion (literal 1), id (Extension Identity regex ^[a-z0-9]+(?:\\.[a-z0-9][a-z0-9-]*)+$), contributes (closed-shape map)",
+        "Add optional fields: displayName, description, publisher, homepage, requestedPermissions (array of operational permissions only)",
+        "Reject unknown manifestVersion values via discriminated schema (no silent degradation)",
+        "Reject unknown top-level keys inside contributes (closed shape)",
+        "Accept unknown optional manifest fields with info-severity diagnostic (icon explicitly tolerated, value ignored)",
+        "Place schemas under src/common/orpc/schemas/extension.ts following project conventions",
+        "Use .nullish() for optional input fields per project convention",
+        "make typecheck passes",
+        "make lint passes",
+        "make test passes for the new schema unit tests"
+      ],
+      "priority": 1,
+      "passes": false,
+      "notes": "",
+      "dependsOn": []
+    },
+    {
+      "id": "US-002",
+      "title": "Define per-contribution descriptor schemas (available types)",
+      "description": "As an Extension author, I want per-contribution-type descriptor schemas so that each type can evolve under its own descriptorVersion without bumping manifestVersion.",
+      "acceptanceCriteria": [
+        "Add descriptor schemas with descriptorVersion (default 1) for available types: Skill, Agent, Theme (token-only), Layout, Runtime Preset, Command",
+        "Skill and Agent descriptors validate the relative path to the body file (no symlink segments)",
+        "Theme descriptor validates a curated CSS-variable token map",
+        "Command descriptor references a Mux-owned Command Target id",
+        "Unknown descriptor version on a single contribution produces a contribution-level error diagnostic without invalidating the rest of the Extension",
+        "Additive optional fields stay at the same descriptor version with info-severity diagnostic",
+        "make typecheck passes",
+        "make lint passes",
+        "make test passes for descriptor schema unit tests"
+      ],
+      "priority": 2,
+      "passes": false,
+      "notes": "",
+      "dependsOn": [
+        "US-001"
+      ]
+    },
+    {
+      "id": "US-003",
+      "title": "Define provisional descriptor schemas (inspection-only types)",
+      "description": "As an Extension author, I want provisional descriptor schemas for inspection-only types so that I can declare them in v1 even though they are not yet capability-consumed.",
+      "acceptanceCriteria": [
+        "Add descriptor schemas for: Runtime Driver, Tool, MCP Server, Panel, Agent Lifecycle Hook, Secret Provider",
+        "Each descriptor is descriptor-only (no executable handler reference) and carries descriptorVersion",
+        "Schemas are documented as Provisional Descriptors that may evolve in breaking ways without bumping descriptorVersion",
+        "make typecheck passes",
+        "make lint passes",
+        "make test passes for provisional descriptor unit tests"
+      ],
+      "priority": 3,
+      "passes": false,
+      "notes": "",
+      "dependsOn": [
+        "US-001"
+      ]
+    },
+    {
+      "id": "US-004",
+      "title": "Implement Manifest Validator with reserved-prefix rejection",
+      "description": "As a Mux maintainer, I want a pure Manifest Validator that produces a normalized manifest record or typed diagnostics so that downstream services consume validated data only.",
+      "acceptanceCriteria": [
+        "Pure function: input (raw package.json#mux, surrounding package.json, rootKind) → output (normalized manifest with Inferred Registration Permissions materialized OR Extension Diagnostic list)",
+        "Materialize Inferred Registration Permissions from declared contributions (e.g., skill.register from Skill contribution) and merge into normalized requested-permission set",
+        "Reject non-bundled Extensions claiming the Reserved Extension Identity Prefix (mux or mux.*) with error-severity extension.identity.reserved diagnostic; Extension yields no contributions",
+        "Reject unknown manifestVersion with manifest.version.unsupported error",
+        "Reject unknown contributes top-level keys with manifest.contributes.unknown_key error",
+        "Tolerate unknown optional fields with info diagnostic; tolerate manifest icon field (value ignored)",
+        "Diagnostics carry stable code, severity, optional extensionId/contributionRef, optional suggestedAction, occurredAt",
+        "Unit tests cover: envelope validation, identity regex, closed contributes shape, descriptor version handling, inferred permission materialization, reserved-prefix rejection (security regression test for non-bundled mux.* claim)",
+        "make typecheck passes",
+        "make lint passes",
+        "make test passes for Manifest Validator suite"
+      ],
+      "priority": 4,
+      "passes": false,
+      "notes": "",
+      "dependsOn": [
+        "US-001",
+        "US-002",
+        "US-003"
+      ]
+    },
+    {
+      "id": "US-005",
+      "title": "Implement Permission Calculator with drift status",
+      "description": "As a Mux user, I want effective permissions and drift status computed deterministically so that updates surface meaningful changes without auto-granting.",
+      "acceptanceCriteria": [
+        "Pure function: input (requested permissions explicit+inferred, persisted Grant Record, contribution-level usesPermissions) → output (per-extension and per-contribution Effective Permissions + drift status)",
+        "Drift status enum: fresh | version-changed | permissions-changed | package-renamed",
+        "Effective Permissions = requested ∩ granted",
+        "A contribution becomes Available only if its Registration Permission AND any contribution-level Operational Permission requirements are Effective",
+        "New requested permissions in an update (operational OR inferred from new contribution types) are recorded as pendingNew; existing grants persist; new permissions never auto-grant",
+        "Grant Record stores normalized granted permission set (registration + operational) plus approved Distribution Identity and a hash of the approved requested-permission set",
+        "Unit tests cover: effective permission computation, all four drift transitions, vanished-extension grant records, descriptor-version evolution, new-contribution-type triggers Inferred Registration Permission delta",
+        "make typecheck passes",
+        "make lint passes",
+        "make test passes for Permission Calculator suite"
+      ],
+      "priority": 5,
+      "passes": false,
+      "notes": "",
+      "dependsOn": [
+        "US-004"
+      ]
+    },
+    {
+      "id": "US-006",
+      "title": "Implement Contribution Conflict Resolver",
+      "description": "As a Mux user, I want extension and contribution identity conflicts surfaced as conflicts (not silent shadowing) so that I can resolve them deliberately.",
+      "acceptanceCriteria": [
+        "Pure function: input (candidate contributions across all roots, precedence rules) → output (Available Contributions list + typed conflict diagnostics)",
+        "Precedence: trusted project-local > user-global > bundled, except Core Extension contributions which cannot be shadowed",
+        "Emit Extension Identity Conflict and Contribution Identity Conflict diagnostics (not silent shadowing) listing affected Extensions and contributions",
+        "Unit tests cover: identity conflicts, contribution-id conflicts, precedence ordering, Core Extension shadowing protection",
+        "make typecheck passes",
+        "make lint passes",
+        "make test passes for Conflict Resolver suite"
+      ],
+      "priority": 6,
+      "passes": false,
+      "notes": "",
+      "dependsOn": [
+        "US-001"
+      ]
+    },
+    {
+      "id": "US-007",
+      "title": "Implement Extension Path Containment",
+      "description": "As a Mux maintainer, I want Contributed Paths verified as package-relative with no internal symlinks so that Extensions are self-contained, auditable artifacts.",
+      "acceptanceCriteria": [
+        "Wrapper around existing realpath-based containment helpers (ensurePathContained, inspectContainmentOnRuntime)",
+        "Verify path is package-relative (no absolute paths, no traversal)",
+        "Reject any segment from package root to target that is a symbolic link",
+        "Verify resolved real path stays inside the package root",
+        "Allow-missing-leaf semantics matching existing helpers",
+        "Unit tests cover: relative-only enforcement, traversal rejection, internal-symlink rejection, realpath containment with allow-missing-leaf",
+        "make typecheck passes",
+        "make lint passes",
+        "make test passes for Path Containment suite"
+      ],
+      "priority": 7,
+      "passes": false,
+      "notes": "",
+      "dependsOn": []
+    },
+    {
+      "id": "US-008",
+      "title": "Implement Global Extension State Store",
+      "description": "As a Mux user, I want global extension state (enablement, grants) persisted in ~/.mux/config.json so that decisions survive restarts and self-heal on corruption.",
+      "acceptanceCriteria": [
+        "Read/write the extensions block of ~/.mux/config.json with schemaVersion: 1",
+        "Atomic versioned writes via existing editConfig machinery (write-temp-then-rename)",
+        "Self-healing: missing/malformed file → empty state (do not delete file); unknown future schemaVersion → empty for runtime, preserve file; per-record validation failure drops only that record with info diagnostic",
+        "Invariants: empty state never implies trust; empty state never implies grants; malformed bundled state restores default enabled: true for bundled Extensions",
+        "Persist Grant Records keyed by Extension Identity, annotated with Distribution Identity + hash of approved requested-permission set",
+        "Integration tests cover: round-trip writes, atomic temp-rename, all three recovery rules, three invariants, schema-version mismatch",
+        "make typecheck passes",
+        "make lint passes",
+        "make test passes for Global Extension State Store suite"
+      ],
+      "priority": 8,
+      "passes": false,
+      "notes": "",
+      "dependsOn": [
+        "US-001"
+      ]
+    },
+    {
+      "id": "US-009",
+      "title": "Implement Project-local Extension State Store",
+      "description": "As a project owner, I want project-local trust and grants persisted in a gitignored file so that my decisions stay machine-local and do not leak to teammates.",
+      "acceptanceCriteria": [
+        "Read/write <project>/.mux/extensions.local.jsonc with schemaVersion: 1",
+        "Stores rootTrusted: boolean plus per-Extension enabled and Grant Records, scoped to that project's extension root",
+        "Atomic versioned writes; same self-healing rules as Global Extension State Store",
+        "Ensure file is gitignored on first write (mirror existing mcp.local.jsonc / WorkspaceMcpOverridesService pattern)",
+        "Integration tests cover: round-trip, atomic writes, gitignore enforcement, self-healing, untrusting clears watcher state in caller",
+        "make typecheck passes",
+        "make lint passes",
+        "make test passes for Project-local Extension State Store suite"
+      ],
+      "priority": 9,
+      "passes": false,
+      "notes": "",
+      "dependsOn": [
+        "US-001"
+      ]
+    },
+    {
+      "id": "US-010",
+      "title": "Implement Snapshot Cache with mtime/hash invalidation",
+      "description": "As a Mux user, I want cold start to render before discovery completes via a Snapshot Cache that never participates in security decisions.",
+      "acceptanceCriteria": [
+        "Atomic versioned wrapper around ~/.mux/extension-snapshot.cache.json",
+        "On read: validate appVersion, manifestVersion, plus recorded mtimes/hashes of Global Extension State and every relevant Project-local Extension State file; any mismatch invalidates silently",
+        "Cache feeds Inspection Path only; Capability Path never reads the cache",
+        "Security regression test: mutate cache to claim availability for a contribution unknown to live registry; assert getContributions(type) ignores the lie",
+        "Integration tests cover: version-checked invalidation, state-file mtime/hash mismatch invalidation, atomic writes, cold-start first-paint contract",
+        "Records mtime/hash of every contributing state file at write time",
+        "make typecheck passes",
+        "make lint passes",
+        "make test passes for Snapshot Cache suite"
+      ],
+      "priority": 10,
+      "passes": false,
+      "notes": "",
+      "dependsOn": [
+        "US-008",
+        "US-009"
+      ]
+    },
+    {
+      "id": "US-011",
+      "title": "Implement BundledExtensionRootResolver",
+      "description": "As a Mux maintainer, I want bundled root location abstracted across dev and packaged modes so that the Discovery Service does not branch on environment.",
+      "acceptanceCriteria": [
+        "In dev mode (make dev / Bun workspaces): resolve to in-repo packages/ directory via workspace symlinks",
+        "In packaged Electron: resolve to extraResources location relative to the running app",
+        "Module exposes a single resolved path; Discovery Service consumes it without environment branching",
+        "Integration tests cover both dev and packaged-mode fixtures",
+        "make typecheck passes",
+        "make lint passes",
+        "make test passes for resolver tests"
+      ],
+      "priority": 11,
+      "passes": false,
+      "notes": "",
+      "dependsOn": []
+    },
+    {
+      "id": "US-012",
+      "title": "Implement Extension Discovery Service (three-phase)",
+      "description": "As a Mux maintainer, I want a discovery service that produces an Extension Snapshot from Extension Roots so that activation is bounded, root-isolated, and trust-aware.",
+      "acceptanceCriteria": [
+        "Inputs: list of Extension Root descriptors (kind, path) + active project context. Output: Extension Snapshot with per-root Root Discovery State (pending | running | ready | failed)",
+        "Three phases: Existence detection (project-local pre-trust, no package.json reads); Safe Manifest Inspection (bundled + user-global unconditionally, project-local once trusted); Activation Discovery (trusted+enabled+granted, reads referenced files)",
+        "Only direct dependencies of a root's package.json are Candidate Extensions (no transitive activation)",
+        "Per-root timeout 10s; per-Extension referenced-file read timeout 5s",
+        "Root-isolated Failure: a failed root contributes no Available Contributions but does not affect other roots",
+        "Uses Manifest Validator for each candidate; uses Path Containment for referenced files",
+        "Integration tests with real fixture filesystem cover: bundled root with demo extension, synthetic Extensions of every contribution type, project-local trusted/untrusted, conflict scenarios, timeouts, malformed manifests, symlinked Contributed Paths, pre-trust existence-only behavior (verified via spyOn on storage layer)",
+        "make typecheck passes",
+        "make lint passes",
+        "make test passes for Discovery Service suite"
+      ],
+      "priority": 12,
+      "passes": false,
+      "notes": "",
+      "dependsOn": [
+        "US-004",
+        "US-007",
+        "US-011"
+      ]
+    },
+    {
+      "id": "US-013",
+      "title": "Implement Extension Registry Service",
+      "description": "As a Mux maintainer, I want a registry that owns the Extension Snapshot and exposes Inspection vs Capability paths so that consumers cannot accidentally read cached state into security decisions.",
+      "acceptanceCriteria": [
+        "Owns the current Extension Snapshot; serializes writes; emits extensions.onChanged events",
+        "State transitions: Trust root, Untrust root, Enable, Disable, Grant, Revoke, Forget Stale Record",
+        "getContributions(type) is the Capability Path: reads only from live Snapshot, never the Snapshot Cache",
+        "getDescriptors(type) is the Inspection Path: may read from Snapshot Cache during cold start; includes unavailable contributions for explanation",
+        "Wraps Permission Calculator and Conflict Resolver behind these views",
+        "Atomic snapshot replacement: no consumer sees a partial snapshot; previous snapshot remains until next coherent one is ready",
+        "Stale Records (persisted state for Extensions no longer in live Snapshot) surface in Inspection Path with Forget/Keep options; never auto-deleted",
+        "Concurrent processes: last-writer-wins via atomic temp-rename; no OS-level locking",
+        "createTestExtensionRegistry() helper following HistoryService real-instance pattern",
+        "Integration tests cover: snapshot transitions, atomic replacement, per-root reload, multi-window propagation, capability vs inspection path independence",
+        "make typecheck passes",
+        "make lint passes",
+        "make test passes for Registry Service suite"
+      ],
+      "priority": 13,
+      "passes": false,
+      "notes": "",
+      "dependsOn": [
+        "US-005",
+        "US-006",
+        "US-008",
+        "US-009",
+        "US-010",
+        "US-012"
+      ]
+    },
+    {
+      "id": "US-014",
+      "title": "Implement Root Watcher with debounce",
+      "description": "As an Extension consumer, I want newly-installed Extensions to appear within seconds so that I do not need to restart Mux after bun add.",
+      "acceptanceCriteria": [
+        "Wraps fs.watch (or equivalent) on root manifest and lockfile paths",
+        "Debounce window 500ms",
+        "Watches user-global root unconditionally",
+        "Watches project-local root only when Trusted Extension Root flag is true; tears down watcher on untrust",
+        "Bundled root is never watched",
+        "Failures degrade silently to Reload-only with debug log",
+        "Reload after watcher event completes within 10s",
+        "Integration tests cover: debounce behavior, watcher start/stop on trust-state changes, watcher absence on bundled root, graceful degradation when fs.watch fails",
+        "make typecheck passes",
+        "make lint passes",
+        "make test passes for Root Watcher suite"
+      ],
+      "priority": 14,
+      "passes": false,
+      "notes": "",
+      "dependsOn": [
+        "US-013"
+      ]
+    },
+    {
+      "id": "US-015",
+      "title": "Implement Extension IPC Layer (ORPC routes)",
+      "description": "As a Mux maintainer, I want ORPC routes that wrap the Registry Service with explicit { rootId, extensionId } targeting so that project-local-vs-user-global ambiguity is impossible.",
+      "acceptanceCriteria": [
+        "Endpoints: extensions.list, extensions.onChanged (async iterable), extensions.reload({ rootId? }), extensions.trustRoot, extensions.untrustRoot, extensions.enable, extensions.disable, extensions.grant, extensions.revoke, extensions.forgetStale",
+        "Mutators identify targets with { rootId, extensionId } (never a vague scope parameter)",
+        "rootId for project-local roots includes the project path so multi-project hosts disambiguate",
+        "Returns backend types (WorkspaceMetadata-style); no ad-hoc objects",
+        "Frontend never synthesizes Extension or root IDs; backend operations that change IDs return them",
+        "Integration tests cover each route hitting Registry Service and returning expected snapshot/diagnostic shape; extensions.onChanged multicasts to multiple subscribers",
+        "make typecheck passes",
+        "make lint passes",
+        "make test passes for IPC suite"
+      ],
+      "priority": 15,
+      "passes": false,
+      "notes": "",
+      "dependsOn": [
+        "US-013"
+      ]
+    },
+    {
+      "id": "US-016",
+      "title": "Implement Extension Telemetry Layer with provenance gating",
+      "description": "As a Mux user, I want third-party Extension identifiers strictly excluded from telemetry so that my tooling choices remain private.",
+      "acceptanceCriteria": [
+        "Wraps TelemetryService with allowlist enforcement",
+        "Always-allowed fields: counts, status enums, diagnostic codes, severity, durations (ms), boolean flags from existing experiments",
+        "Identifying string fields (extensionId, contributionId) emit only when BOTH gates pass: (a) value matches Reserved Extension Identity Prefix regex (^mux(\\..*)?$) AND (b) source rootKind === 'bundled'. Either gate failing rejects the field",
+        "Defense-in-depth: a third-party squatter declaring mux.evil is still rejected because rootKind !== 'bundled'",
+        "Never emitted: project paths, package names, third-party Extension identities, requested-permission lists, file paths, lockfile contents",
+        "v1 events catalog: extensions.discovery.completed, extensions.discovery.failed, extensions.platform.toggled, extensions.migration.activated, extensions.consent.shortcut.accepted/rejected, extensions.grant.recorded/revoked, extensions.enabled.toggled, extensions.reload.invoked, extensions.cache.miss/hit, extensions.diagnostic.emitted",
+        "Security regression tests: every event in v1 catalog asserts no leaked fields under a non-bundled rootKind even when the value matches mux.* regex",
+        "Allowlist regression test: any string field outside always-allowed aggregate set is rejected when either gate fails",
+        "make typecheck passes",
+        "make lint passes",
+        "make test passes for Telemetry Layer suite"
+      ],
+      "priority": 16,
+      "passes": false,
+      "notes": "",
+      "dependsOn": [
+        "US-013"
+      ]
+    },
+    {
+      "id": "US-017",
+      "title": "Add EXTENSION_PLATFORM experiment kill switch",
+      "description": "As a Mux user, I want a default-on EXTENSION_PLATFORM experiment so that I have one switch to roll back the platform without losing prior trust/grant state.",
+      "acceptanceCriteria": [
+        "Add EXTENSION_PLATFORM to EXPERIMENT_IDS, default true",
+        "When false: Extensions Settings Section hidden, discovery skipped, no contributions registered, persisted state preserved for clean re-enable",
+        "Toggling back on restores all prior state without re-prompting the user",
+        "Governor policy hook stub recognizes extensionPlatform: false (forward-compatible: older Mux clients ignore unknown fields gracefully)",
+        "Integration test asserts kill-switch off behavior matches Governor disable behavior",
+        "make typecheck passes",
+        "make lint passes",
+        "make test passes"
+      ],
+      "priority": 17,
+      "passes": false,
+      "notes": "",
+      "dependsOn": [
+        "US-013"
+      ]
+    },
+    {
+      "id": "US-018",
+      "title": "Create Platform Demo Extension package",
+      "description": "As a Mux user, I want a bundled Platform Demo Extension that contributes a mux-extensions skill so that I can learn the platform from inside Mux.",
+      "acceptanceCriteria": [
+        "Create packages/mux-extension-platform-demo/ with package.json (name: @mux/extension-platform-demo, version lockstep with Mux app)",
+        "Manifest declares id starting with mux. (e.g., mux.platformDemo) — permitted because rootKind is bundled",
+        "Contributes one advertised skill named mux-extensions whose body explains the user-facing platform model",
+        "Not a Core Extension — users may disable it",
+        "Includes README documenting that this is the canonical reference implementation",
+        "make typecheck passes",
+        "make lint passes",
+        "make test passes (package-level tests if any)"
+      ],
+      "priority": 18,
+      "passes": false,
+      "notes": "",
+      "dependsOn": []
+    },
+    {
+      "id": "US-019",
+      "title": "Add bundled extension build pipeline Make targets",
+      "description": "As a Mux maintainer, I want explicit Make targets for bundled-extension validate/build/assemble so that bundled Extension behavior is first-class CI.",
+      "acceptanceCriteria": [
+        "Add bundled-extensions-validate target: runs Zod schema validation on each packages/<name>/ manifest",
+        "Add bundled-extensions-build target: runs each package's build script where present",
+        "Add bundled-extensions-assemble target: deterministic and offline; npm pack each workspace package; extract tarballs into <build>/extensions/node_modules/. NO npm install / bun install / network access during assembly",
+        "Wire targets into make build, make static-check, make dev, make test",
+        "Integration test asserts the assembled directory tree contains the Demo Extension and resolves correctly",
+        "make typecheck passes",
+        "make lint passes",
+        "make test passes for build pipeline tests"
+      ],
+      "priority": 19,
+      "passes": false,
+      "notes": "",
+      "dependsOn": [
+        "US-018"
+      ]
+    },
+    {
+      "id": "US-020",
+      "title": "Wire bundled extension root into Electron extraResources",
+      "description": "As a Mux maintainer, I want the bundled Extension root assembled into the packaged Electron app so that bundled Extensions ship with the app artifact.",
+      "acceptanceCriteria": [
+        "Update electron-builder config to include the assembled bundled-extensions root via extraResources",
+        "BundledExtensionRootResolver resolves the extraResources path correctly in packaged Electron",
+        "Packaged-mode integration test boots the assembled artifact and verifies Demo Extension is discoverable",
+        "Bundled Extensions versioned in lockstep with Mux app version",
+        "make typecheck passes",
+        "make lint passes",
+        "make test passes"
+      ],
+      "priority": 20,
+      "passes": false,
+      "notes": "",
+      "dependsOn": [
+        "US-011",
+        "US-019"
+      ]
+    },
+    {
+      "id": "US-021",
+      "title": "Implement Extensions Settings Section root layout",
+      "description": "As a Mux user, I want a single dedicated Extensions section in Settings so that I can find the platform without hunting through unrelated sections.",
+      "acceptanceCriteria": [
+        "Add Extensions section under src/browser/features/Settings/Sections/ following existing section conventions and useSettings integration",
+        "Always visible (even with no third-party Extensions installed)",
+        "Header: platform-state line + aggregate counts (errors + warnings only; info diagnostics never appear in header)",
+        "Action row: Reload Extensions, Initialize User Extensions Root (when not initialized), Show Extensions Root in File Manager (desktop) / Copy Extensions Root Path (server mode), Review Pending Extension Permissions (when drift exists)",
+        "Roots in order: Bundled, User-global, Project-local (each collapsible, each with its own empty state)",
+        "Empty states per spec: bundled never empty in v1; user-global not initialized → Initialize affordance + 2-sentence explanation; user-global initialized but empty → CLI line + Reload; project-local missing dir → subsection hidden entirely; project-local present + project untrusted → project-trust prerequisite card; project-local trusted + root untrusted → cards in inspection-only mode + Trust this root on subsection header",
+        "Subscribes to extensions.onChanged; renders directly from current Extension Snapshot",
+        "No modal, toast, or wizard on cold start",
+        "First paint renders before discovery completes (Snapshot Cache feeds initial state)",
+        "Use CSS variables from globals.css (no hardcoded colors); SVG icons via lucide-react / shared icon components (no emoji UI icons)",
+        "tests/ui coverage for empty-state combinations using happy-dom",
+        "make typecheck passes",
+        "make lint passes",
+        "make test passes",
+        "Verify in browser using agent-browser skill: open Settings → Extensions, confirm header, action row, root subsections, and empty states render correctly across both Electron and dev-server modes"
+      ],
+      "priority": 21,
+      "passes": false,
+      "notes": "",
+      "dependsOn": [
+        "US-015"
+      ]
+    },
+    {
+      "id": "US-022",
+      "title": "Implement Extension Card component",
+      "description": "As a Mux user, I want each Extension shown as a card with collapsed/expanded views so that I can review identity, permissions, contributions, and diagnostics.",
+      "acceptanceCriteria": [
+        "Collapsed view shows: display name (or mux.id), <package>@<version> in muted text, one-line description (truncated), Must-show Status pill (priority order: Conflict > Pending re-grant > Blocked > Inspection only > Enabled), chevron",
+        "Expanded view shows: Identity block (Extension ID, Distribution Identity, optional publisher/homepage), Permissions block (Inferred Registration Permissions collapsed with explanation link; Operational Permissions with per-permission state granted/requested/pending new/revoked), Contributions table (type, contribution ID, support level, availability state, conflict notes), Diagnostics list, Action row (Reveal in file manager / Copy path; Reload; Enable/Disable; Grant / Re-grant pending / Revoke). Trust root is NOT on the card",
+        "Diagnostics surfacing on card matches matrix: ExtensionInvalid (yes), ContributionInvalid (yes), IdentityConflict (yes), ContributionConflict (yes), Drift (yes), SupportLevelInspectionOnly (yes in details)",
+        "Generic icons only (no package-provided icons in v1)",
+        "Use conditional rendering (not Radix Portal) for any popover/dropdown content needing tests/ui coverage",
+        "tests/ui coverage for each Must-show Status state and conflict rendering",
+        "make typecheck passes",
+        "make lint passes",
+        "make test passes",
+        "Verify in browser using agent-browser skill: expand a card, toggle enable, view diagnostics, confirm Stale Record renders with Forget/Keep actions"
+      ],
+      "priority": 22,
+      "passes": false,
+      "notes": "",
+      "dependsOn": [
+        "US-021"
+      ]
+    },
+    {
+      "id": "US-023",
+      "title": "Implement Consent Shortcut Modal with granular fallback",
+      "description": "As an Extension consumer, I want a one-click Consent Shortcut that summarizes consequences before applying trust/enable/grant so that casual install is one click but reviewable.",
+      "acceptanceCriteria": [
+        "Consent Shortcut Modal summarizes affected Extensions, requested permissions, and contributions before confirmation",
+        "Single confirmation applies trust + enable + grant in one transaction (for project-local: includes Trust Root)",
+        "Review individually link inside the summary switches the section into the granular flow with per-card Enable and Grant controls",
+        "Trust this root affordance lives on the project-local subsection header (NEVER on individual cards)",
+        "Destructive actions (Disable, Revoke grants, Untrust root) require explicit confirmation dialogs listing consequences",
+        "Drift surfaces as Pending re-grant pill on the card without modal interruption (Passive Drift Surfacing)",
+        "Use conditional rendering pattern (not Radix Portal) for tests/ui compatibility",
+        "tests/ui coverage: modal opens with correct summary, Review individually link routes to granular flow, drift never shows modal, destructive confirmations render",
+        "make typecheck passes",
+        "make lint passes",
+        "make test passes",
+        "Verify in browser using agent-browser skill: trigger Consent Shortcut on a fixture Extension, exercise both shortcut and granular paths"
+      ],
+      "priority": 23,
+      "passes": false,
+      "notes": "",
+      "dependsOn": [
+        "US-022"
+      ]
+    },
+    {
+      "id": "US-024",
+      "title": "Add command palette entries and section-local keyboard shortcuts",
+      "description": "As a keyboard user, I want every Extensions operation reachable from the command palette and via section-local shortcuts so that I can use the platform without touching the mouse.",
+      "acceptanceCriteria": [
+        "Command palette entries under Extensions section: Open Settings: Extensions (always), Reload Extensions (always), Initialize User Extensions Root (only when not initialized), Show Extensions Root in File Manager (always; replaced by Copy Extensions Root Path in dev-server mode), Review Pending Extension Permissions (only when drift exists)",
+        "Section-local shortcuts via existing KEYBINDS system, visible in Settings → Keybinds: R reload, J/K navigate cards, Enter/Space expand, E toggle enable, G grant, T trust root (only on focused project-local subsection header), D show diagnostics, ? cheat sheet",
+        "Shortcuts respect existing editable-element rules and ignore inputs/contenteditable; use stopKeyboardPropagation where necessary",
+        "Mobile: section-local shortcut hints hidden on mobile breakpoints",
+        "Centralize keybind constants under src/constants/ (do not duplicate values or comment them inline)",
+        "tests/ui coverage: shortcuts fire correct actions, ignore editable elements, palette commands appear/disappear conditionally based on state",
+        "make typecheck passes",
+        "make lint passes",
+        "make test passes",
+        "Verify in browser using agent-browser skill: open palette, exercise each Extensions command; in section, exercise each shortcut"
+      ],
+      "priority": 24,
+      "passes": false,
+      "notes": "",
+      "dependsOn": [
+        "US-021"
+      ]
+    },
+    {
+      "id": "US-025",
+      "title": "Implement diagnostics surfacing per matrix",
+      "description": "As a Mux user, I want diagnostics surfaced consistently per the published matrix so that important problems are loud and routine info is quiet.",
+      "acceptanceCriteria": [
+        "Implement diagnostic surfacing matrix: RootFailure (header counted, root subsection, log:error), RootInitMissing (root subsection, log:info), ExtensionInvalid (header counted, root subsection, card, log:error), ContributionInvalid (card, log:warn), IdentityConflict (header counted, root subsection, card, log:error), ContributionConflict (card, log:warn), Drift (card, log:info), SupportLevelInspectionOnly (card details, log:info)",
+        "Every diagnostic carries stable code, fixed severity, optional extensionId/contributionRef, optional suggestedAction, occurredAt",
+        "Diagnostics never leak across snapshots",
+        "Log all diagnostics with structured fields component: 'extensions', plus rootId, extensionId, contributionId, code via the log helper",
+        "Per-root retry button on root subsection when Root Discovery State === 'failed'",
+        "tests/ui coverage: each diagnostic kind renders at the correct surfaces and severities",
+        "make typecheck passes",
+        "make lint passes",
+        "make test passes",
+        "Verify in browser using agent-browser skill: simulate root failure, malformed manifest, identity conflict; confirm matrix surfacing"
+      ],
+      "priority": 25,
+      "passes": false,
+      "notes": "",
+      "dependsOn": [
+        "US-021"
+      ]
+    },
+    {
+      "id": "US-026",
+      "title": "Add bun run debug extensions command",
+      "description": "As a Mux maintainer, I want bun run debug extensions to print the current Extension Snapshot as JSON so that I can request structured diagnostic output in support tickets.",
+      "acceptanceCriteria": [
+        "Add bun run debug extensions subcommand that prints current Extension Snapshot as JSON",
+        "Supports optional --root <rootId> filter",
+        "Output includes per-root Root Discovery State, Extension records (identity, distribution, contributions, diagnostics), grant records (without leaking secrets)",
+        "Spot-check: no third-party Extension identifiers appear in any telemetry payload during the same session",
+        "Integration test runs the command in cold, post-install, and post-failure states; asserts JSON shape",
+        "make typecheck passes",
+        "make lint passes",
+        "make test passes"
+      ],
+      "priority": 26,
+      "passes": false,
+      "notes": "",
+      "dependsOn": [
+        "US-013"
+      ]
+    },
+    {
+      "id": "US-027",
+      "title": "Add e2e smoke test for Demo Extension and kill switch",
+      "description": "As a Mux maintainer, I want one e2e smoke test that proves the Demo Extension is discoverable end-to-end and that the kill switch cleanly disables the platform.",
+      "acceptanceCriteria": [
+        "tests/e2e single test using real Electron",
+        "Boot Mux with EXTENSION_PLATFORM enabled; verify the Demo Extension's mux-extensions skill is discoverable through the existing slash menu and as a card in the Extensions Settings Section with no manual setup",
+        "Toggle EXTENSION_PLATFORM off; restart; verify the section is hidden, discovery did not run, persisted state preserved",
+        "Toggle back on; verify all grants and trust survived without re-prompt",
+        "make typecheck passes",
+        "make lint passes",
+        "make test-integration or e2e target passes for the new test"
+      ],
+      "priority": 27,
+      "passes": false,
+      "notes": "",
+      "dependsOn": [
+        "US-017",
+        "US-018",
+        "US-020",
+        "US-021"
+      ]
+    },
+    {
+      "id": "US-028",
+      "title": "Create release-checklist documentation",
+      "description": "As a Mux release manager, I want a release-checklist document covering screenshot/video evidence requirements so that pre-release dogfood sign-off is reproducible.",
+      "acceptanceCriteria": [
+        "Create docs/extensions/release-checklist.mdx covering all dogfood checklist items from the PRD",
+        "Each step specifies screenshot/video evidence requirements (kill-switch toggle and Consent Shortcut flow require screen-recorded video)",
+        "Add docs/extensions/authoring.mdx quickstart that mirrors the Demo Extension and a complete manifest reference (release notes deep-link to this)",
+        "Add docs/extensions/telemetry.mdx documenting the full v1 events catalog so users can audit it",
+        "Pages added to docs.json navigation",
+        "Use standard Markdown + mermaid only; no free-floating Markdown outside docs/",
+        "make static-check passes (includes mintlify broken-links)",
+        "make typecheck passes",
+        "make lint passes"
+      ],
+      "priority": 28,
+      "passes": false,
+      "notes": "",
+      "dependsOn": [
+        "US-027"
+      ]
+    }
+  ],
+  "metadata": {
+    "updatedAt": "2026-05-04T13:43:20.670Z"
+  }
+}
