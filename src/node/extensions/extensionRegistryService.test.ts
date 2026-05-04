@@ -1,0 +1,749 @@
+import * as fs from "fs";
+import * as fsp from "fs/promises";
+import * as os from "os";
+import * as path from "path";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+
+import {
+  ExtensionRegistry,
+  type DiscoverFn,
+} from "./extensionRegistryService";
+import { createTestExtensionRegistry } from "./testExtensionRegistry";
+import {
+  discoverExtensions,
+  type DiscoveredExtension,
+  type ExtensionRootDescriptor,
+  type RootDiscoveryResult,
+} from "./extensionDiscoveryService";
+import { Config } from "@/node/config";
+import { GlobalExtensionStateService } from "./globalExtensionStateService";
+import { ProjectExtensionStateService } from "./projectExtensionStateService";
+import type { GrantRecord } from "@/common/extensions/globalExtensionState";
+import type { ValidatedManifest } from "@/common/extensions/manifestValidator";
+
+const FROZEN_NOW = 1_700_000_000_000;
+
+const SAMPLE_GRANT: GrantRecord = {
+  grantedPermissions: ["skill.register"],
+  approvedDistributionIdentity: { name: "@author/skill", version: "0.1.0" },
+  requestedPermissionsHash: "fingerprint-1",
+};
+
+function makeManifest(id: string, contributions: Array<{ type: string; id: string }> = []): ValidatedManifest {
+  const inferred = Array.from(new Set(contributions.map((c) => `${singularOf(c.type)}.register`)));
+  return {
+    manifestVersion: 1,
+    id,
+    requestedPermissions: inferred,
+    contributions: contributions.map((c, index) => ({
+      type: c.type,
+      id: c.id,
+      index,
+      descriptor: { descriptorVersion: 1, id: c.id },
+    })),
+  };
+}
+
+function singularOf(type: string): string {
+  if (type.endsWith("s")) return type.slice(0, -1);
+  return type;
+}
+
+function makeExtension(opts: {
+  extensionId: string;
+  rootId: string;
+  rootKind: ExtensionRootDescriptor["kind"];
+  packageName?: string;
+  packageVersion?: string;
+  isCore?: boolean;
+  enabled?: boolean;
+  granted?: boolean;
+  activated?: boolean;
+  contributions?: Array<{ type: string; id: string; activated?: boolean; bodyPath?: string }>;
+}): DiscoveredExtension {
+  const contributions = (opts.contributions ?? []).map((c, index) => ({
+    type: c.type,
+    id: c.id,
+    index,
+    bodyPath: c.bodyPath,
+    activated: c.activated ?? opts.activated ?? true,
+  }));
+  return {
+    extensionId: opts.extensionId,
+    rootId: opts.rootId,
+    rootKind: opts.rootKind,
+    isCore: opts.isCore ?? false,
+    packagePath: `/fake/${opts.extensionId}`,
+    packageName: opts.packageName ?? `@author/${opts.extensionId}`,
+    packageVersion: opts.packageVersion ?? "0.1.0",
+    manifest: makeManifest(
+      opts.extensionId,
+      (opts.contributions ?? []).map((c) => ({ type: c.type, id: c.id })),
+    ),
+    contributions,
+    diagnostics: [],
+    enabled: opts.enabled ?? true,
+    granted: opts.granted ?? true,
+    activated: opts.activated ?? true,
+  };
+}
+
+function makeRoot(
+  rootDesc: ExtensionRootDescriptor,
+  extensions: DiscoveredExtension[],
+  trusted = true,
+): RootDiscoveryResult {
+  return {
+    rootId: rootDesc.rootId,
+    kind: rootDesc.kind,
+    path: rootDesc.path,
+    trusted,
+    rootExists: true,
+    state: "ready",
+    extensions,
+    diagnostics: [],
+  };
+}
+
+function stubDiscoverFn(buildRoots: (input: { roots: readonly ExtensionRootDescriptor[] }) => RootDiscoveryResult[]): DiscoverFn {
+  return (input) => Promise.resolve({ generatedAt: input.now ?? FROZEN_NOW, roots: buildRoots(input) });
+}
+
+describe("ExtensionRegistry — basic snapshot lifecycle", () => {
+  let env: Awaited<ReturnType<typeof createTestExtensionRegistry>>;
+
+  beforeEach(async () => {
+    env = await createTestExtensionRegistry();
+  });
+
+  afterEach(async () => {
+    await env.cleanup();
+  });
+
+  test("getSnapshot() returns null before reload()", () => {
+    expect(env.registry.getSnapshot()).toBeNull();
+  });
+
+  test("getContributions() returns [] before reload()", () => {
+    expect(env.registry.getContributions("skills")).toEqual([]);
+  });
+
+  test("reload() with no roots produces an empty snapshot and emits onChanged", async () => {
+    let fired = 0;
+    env.registry.onChanged(() => {
+      fired += 1;
+    });
+    await env.registry.reload();
+    const snap = env.registry.getSnapshot();
+    expect(snap).not.toBeNull();
+    expect(snap!.roots).toEqual([]);
+    expect(snap!.availableContributions).toEqual([]);
+    expect(snap!.descriptors).toEqual([]);
+    expect(fired).toBe(1);
+  });
+});
+
+describe("ExtensionRegistry — capability vs inspection paths", () => {
+  let env: Awaited<ReturnType<typeof createTestExtensionRegistry>>;
+  const bundledRoot: ExtensionRootDescriptor = {
+    rootId: "bundled",
+    kind: "bundled",
+    path: "/fake/bundled",
+    isCore: true,
+  };
+
+  beforeEach(async () => {
+    env = await createTestExtensionRegistry({
+      roots: () => [bundledRoot],
+      discoverFn: stubDiscoverFn(({ roots }) => [
+        makeRoot(roots[0], [
+          makeExtension({
+            extensionId: "mux.platformdemo",
+            rootId: "bundled",
+            rootKind: "bundled",
+            isCore: true,
+            packageName: "@mux/extension-platform-demo",
+            granted: true,
+            activated: true,
+            contributions: [{ type: "skills", id: "demo", activated: true }],
+          }),
+        ]),
+      ]),
+      now: () => FROZEN_NOW,
+    });
+    // Seed grant so calculator emits effective permission for skill.register.
+    await env.globalState.setGrant("mux.platformdemo", {
+      grantedPermissions: ["skill.register"],
+      approvedDistributionIdentity: { name: "@mux/extension-platform-demo", version: "0.1.0" },
+      requestedPermissionsHash: "abc",
+    });
+  });
+
+  afterEach(async () => {
+    await env.cleanup();
+  });
+
+  test("getContributions returns the resolved contribution after reload", async () => {
+    await env.registry.reload();
+    const contribs = env.registry.getContributions("skills");
+    expect(contribs).toHaveLength(1);
+    expect(contribs[0]).toMatchObject({
+      type: "skills",
+      id: "demo",
+      extensionId: "mux.platformdemo",
+      rootKind: "bundled",
+    });
+  });
+
+  test("getDescriptors mirrors the same contribution as available=true", async () => {
+    await env.registry.reload();
+    const descs = env.registry.getDescriptors("skills");
+    expect(descs).toHaveLength(1);
+    expect(descs[0]).toMatchObject({
+      type: "skills",
+      id: "demo",
+      extensionId: "mux.platformdemo",
+      available: true,
+      unavailableReasons: [],
+    });
+  });
+
+  test("getContributions ignores unrelated types", async () => {
+    await env.registry.reload();
+    expect(env.registry.getContributions("agents")).toEqual([]);
+  });
+});
+
+describe("ExtensionRegistry — state transitions", () => {
+  let env: Awaited<ReturnType<typeof createTestExtensionRegistry>>;
+  const root: ExtensionRootDescriptor = { rootId: "user-global", kind: "user-global", path: "/fake/user-global" };
+
+  beforeEach(async () => {
+    env = await createTestExtensionRegistry({
+      roots: () => [root],
+      discoverFn: (input) => {
+        const enabled = input.state?.isEnabled?.({
+          rootId: root.rootId,
+          rootKind: root.kind,
+          extensionId: "author.skill",
+          isBundled: false,
+        }) ?? false;
+        const grant = input.state?.getGrantRecord?.({
+          rootId: root.rootId,
+          rootKind: root.kind,
+          extensionId: "author.skill",
+          isBundled: false,
+        });
+        return {
+          generatedAt: input.now ?? FROZEN_NOW,
+          roots: [
+            makeRoot(root, [
+              makeExtension({
+                extensionId: "author.skill",
+                rootId: root.rootId,
+                rootKind: root.kind,
+                packageName: "@author/skill",
+                enabled,
+                granted: grant !== undefined,
+                activated: enabled && grant !== undefined,
+                contributions: [
+                  { type: "skills", id: "alpha", activated: enabled && grant !== undefined },
+                ],
+              }),
+            ]),
+          ],
+        };
+      },
+      now: () => FROZEN_NOW,
+    });
+  });
+
+  afterEach(async () => {
+    await env.cleanup();
+  });
+
+  test("enable + grant promotes the contribution into the Capability Path", async () => {
+    await env.registry.setEnabled({ kind: "global" }, "author.skill", true);
+    expect(env.registry.getContributions("skills")).toEqual([]);
+    await env.registry.setGrant({ kind: "global" }, "author.skill", SAMPLE_GRANT);
+    const contribs = env.registry.getContributions("skills");
+    expect(contribs).toHaveLength(1);
+    expect(contribs[0]).toMatchObject({ type: "skills", id: "alpha" });
+  });
+
+  test("disable removes from Capability Path but Inspection Path retains with reason", async () => {
+    await env.registry.setEnabled({ kind: "global" }, "author.skill", true);
+    await env.registry.setGrant({ kind: "global" }, "author.skill", SAMPLE_GRANT);
+    expect(env.registry.getContributions("skills")).toHaveLength(1);
+
+    await env.registry.setEnabled({ kind: "global" }, "author.skill", false);
+    expect(env.registry.getContributions("skills")).toEqual([]);
+    const descs = env.registry.getDescriptors("skills");
+    expect(descs).toHaveLength(1);
+    expect(descs[0].available).toBe(false);
+    expect(descs[0].unavailableReasons).toContain("disabled");
+  });
+
+  test("removeGrant drops Capability Path; Inspection Path shows ungranted", async () => {
+    await env.registry.setEnabled({ kind: "global" }, "author.skill", true);
+    await env.registry.setGrant({ kind: "global" }, "author.skill", SAMPLE_GRANT);
+    expect(env.registry.getContributions("skills")).toHaveLength(1);
+
+    await env.registry.removeGrant({ kind: "global" }, "author.skill");
+    expect(env.registry.getContributions("skills")).toEqual([]);
+    const descs = env.registry.getDescriptors("skills");
+    expect(descs[0].unavailableReasons).toContain("ungranted");
+  });
+});
+
+describe("ExtensionRegistry — trust transitions", () => {
+  let env: Awaited<ReturnType<typeof createTestExtensionRegistry>>;
+  let projectPath: string;
+  const projectRootId = "project::/p";
+
+  beforeEach(async () => {
+    env = await createTestExtensionRegistry({
+      roots: async () => {
+        const trusted = await env.projectState.isRootTrusted(projectPath);
+        return [
+          {
+            rootId: projectRootId,
+            kind: "project-local",
+            path: projectPath,
+            trusted,
+          },
+        ];
+      },
+      discoverFn: (input) => {
+        const root = input.roots[0];
+        if (root.kind === "project-local" && root.trusted !== true) {
+          return {
+            generatedAt: input.now ?? FROZEN_NOW,
+            roots: [
+              {
+                rootId: root.rootId,
+                kind: "project-local",
+                path: root.path,
+                trusted: false,
+                rootExists: true,
+                state: "ready",
+                extensions: [],
+                diagnostics: [],
+              },
+            ],
+          };
+        }
+        return {
+          generatedAt: input.now ?? FROZEN_NOW,
+          roots: [makeRoot(root, [], true)],
+        };
+      },
+      now: () => FROZEN_NOW,
+    });
+    projectPath = path.join(env.tempDir, "project");
+    await fsp.mkdir(projectPath, { recursive: true });
+  });
+
+  afterEach(async () => {
+    await env.cleanup();
+  });
+
+  test("trustRoot flips persisted state and reloads", async () => {
+    await env.registry.reload();
+    expect(env.registry.getSnapshot()!.roots[0].trusted).toBe(false);
+
+    await env.registry.trustRoot(projectPath);
+    expect(env.registry.getSnapshot()!.roots[0].trusted).toBe(true);
+    expect(await env.projectState.isRootTrusted(projectPath)).toBe(true);
+  });
+
+  test("untrustRoot flips trusted=false but preserves grant records", async () => {
+    await env.projectState.setRootTrusted(projectPath, true);
+    await env.projectState.setGrant(projectPath, "author.skill", SAMPLE_GRANT);
+    await env.registry.reload();
+    expect(env.registry.getSnapshot()!.roots[0].trusted).toBe(true);
+
+    await env.registry.untrustRoot(projectPath);
+    expect(env.registry.getSnapshot()!.roots[0].trusted).toBe(false);
+    const stateAfter = (await env.projectState.load(projectPath)).state;
+    expect(stateAfter.rootTrusted).toBe(false);
+    expect(stateAfter.extensions["author.skill"]?.grant).toEqual(SAMPLE_GRANT);
+  });
+});
+
+describe("ExtensionRegistry — atomic snapshot replacement", () => {
+  test("getSnapshot() during in-flight reload returns the previous coherent snapshot", async () => {
+    const root: ExtensionRootDescriptor = {
+      rootId: "bundled",
+      kind: "bundled",
+      path: "/fake/bundled",
+    };
+    let callCount = 0;
+    let signalStarted: (() => void) | undefined;
+    let signalRelease: (() => void) | undefined;
+    const startedPromise = new Promise<void>((resolve) => {
+      signalStarted = resolve;
+    });
+    const releasePromise = new Promise<void>((resolve) => {
+      signalRelease = resolve;
+    });
+
+    const env = await createTestExtensionRegistry({
+      roots: () => [root],
+      discoverFn: async (input) => {
+        callCount += 1;
+        if (callCount === 2) {
+          signalStarted!();
+          await releasePromise;
+        }
+        return {
+          generatedAt: input.now ?? FROZEN_NOW + callCount,
+          roots: [
+            makeRoot(root, [
+              makeExtension({
+                extensionId: `mux.snap${callCount}`,
+                rootId: root.rootId,
+                rootKind: "bundled",
+                granted: false,
+                activated: false,
+                contributions: [],
+              }),
+            ]),
+          ],
+        };
+      },
+      now: () => FROZEN_NOW,
+    });
+    try {
+      await env.registry.reload();
+      expect(env.registry.getSnapshot()?.roots[0].extensions[0].extensionId).toBe("mux.snap1");
+
+      // Begin a second reload; await its discoverFn entry before assertion.
+      const second = env.registry.reload();
+      await startedPromise;
+      // The previous snapshot remains visible until the new one is computed.
+      expect(env.registry.getSnapshot()?.roots[0].extensions[0].extensionId).toBe("mux.snap1");
+      signalRelease!();
+      await second;
+      expect(env.registry.getSnapshot()?.roots[0].extensions[0].extensionId).toBe("mux.snap2");
+    } finally {
+      await env.cleanup();
+    }
+  });
+});
+
+describe("ExtensionRegistry — per-root reload", () => {
+  test("reloadRoot only re-runs discovery for the targeted root", async () => {
+    const bundled: ExtensionRootDescriptor = {
+      rootId: "bundled",
+      kind: "bundled",
+      path: "/fake/bundled",
+    };
+    const userGlobal: ExtensionRootDescriptor = {
+      rootId: "user-global",
+      kind: "user-global",
+      path: "/fake/user",
+    };
+    let bundledCount = 0;
+    let userCount = 0;
+    const env = await createTestExtensionRegistry({
+      roots: () => [bundled, userGlobal],
+      discoverFn: (input) => {
+        const roots = input.roots.map((r) => {
+          if (r.rootId === bundled.rootId) bundledCount += 1;
+          else userCount += 1;
+          return makeRoot(r, []);
+        });
+        return { generatedAt: FROZEN_NOW, roots };
+      },
+      now: () => FROZEN_NOW,
+    });
+    try {
+      await env.registry.reload();
+      expect(bundledCount).toBe(1);
+      expect(userCount).toBe(1);
+
+      await env.registry.reloadRoot(userGlobal.rootId);
+      expect(bundledCount).toBe(1);
+      expect(userCount).toBe(2);
+    } finally {
+      await env.cleanup();
+    }
+  });
+
+  test("reloadRoot before any reload falls back to a full reload", async () => {
+    const bundled: ExtensionRootDescriptor = {
+      rootId: "bundled",
+      kind: "bundled",
+      path: "/fake/bundled",
+    };
+    let totalRoots = 0;
+    const env = await createTestExtensionRegistry({
+      roots: () => [bundled],
+      discoverFn: (input) => {
+        totalRoots += input.roots.length;
+        return {
+          generatedAt: FROZEN_NOW,
+          roots: input.roots.map((r) => makeRoot(r, [])),
+        };
+      },
+      now: () => FROZEN_NOW,
+    });
+    try {
+      await env.registry.reloadRoot(bundled.rootId);
+      // Cold-start fall-through ran a full reload (one root).
+      expect(totalRoots).toBe(1);
+      expect(env.registry.getSnapshot()).not.toBeNull();
+    } finally {
+      await env.cleanup();
+    }
+  });
+});
+
+describe("ExtensionRegistry — multi-window propagation", () => {
+  test("a mutation through registry A becomes visible in registry B after reload", async () => {
+    const tempDir = path.join(
+      os.tmpdir(),
+      `mux-registry-multi-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+    );
+    await fsp.mkdir(tempDir, { recursive: true });
+    try {
+      const root: ExtensionRootDescriptor = {
+        rootId: "user-global",
+        kind: "user-global",
+        path: "/fake/user",
+      };
+      const sharedDiscover: DiscoverFn = (input) => {
+        const grant = input.state?.getGrantRecord?.({
+          rootId: root.rootId,
+          rootKind: root.kind,
+          extensionId: "author.skill",
+          isBundled: false,
+        });
+        const enabled = input.state?.isEnabled?.({
+          rootId: root.rootId,
+          rootKind: root.kind,
+          extensionId: "author.skill",
+          isBundled: false,
+        }) ?? false;
+        return {
+          generatedAt: FROZEN_NOW,
+          roots: [
+            makeRoot(root, [
+              makeExtension({
+                extensionId: "author.skill",
+                rootId: root.rootId,
+                rootKind: root.kind,
+                packageName: "@author/skill",
+                enabled,
+                granted: grant !== undefined,
+                activated: enabled && grant !== undefined,
+                contributions: [{ type: "skills", id: "alpha", activated: enabled && grant !== undefined }],
+              }),
+            ]),
+          ],
+        };
+      };
+
+      const cfgA = new Config(tempDir);
+      const cfgB = new Config(tempDir);
+      const aReg = new ExtensionRegistry({
+        roots: () => [root],
+        globalState: new GlobalExtensionStateService(cfgA),
+        projectState: new ProjectExtensionStateService(),
+        discoverFn: sharedDiscover,
+        now: () => FROZEN_NOW,
+      });
+      const bReg = new ExtensionRegistry({
+        roots: () => [root],
+        globalState: new GlobalExtensionStateService(cfgB),
+        projectState: new ProjectExtensionStateService(),
+        discoverFn: sharedDiscover,
+        now: () => FROZEN_NOW,
+      });
+      await aReg.reload();
+      await bReg.reload();
+      expect(aReg.getContributions("skills")).toEqual([]);
+      expect(bReg.getContributions("skills")).toEqual([]);
+
+      await aReg.setEnabled({ kind: "global" }, "author.skill", true);
+      await aReg.setGrant({ kind: "global" }, "author.skill", SAMPLE_GRANT);
+      expect(aReg.getContributions("skills")).toHaveLength(1);
+
+      // B has not yet reloaded; it still sees the prior snapshot.
+      expect(bReg.getContributions("skills")).toEqual([]);
+
+      await bReg.reload();
+      expect(bReg.getContributions("skills")).toHaveLength(1);
+    } finally {
+      await fsp.rm(tempDir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("ExtensionRegistry — capability vs inspection independence", () => {
+  test("Capability Path ignores a mutated cache; Inspection Path reads cache only on cold start", async () => {
+    const env = await createTestExtensionRegistry({
+      roots: () => [],
+      discoverFn: () => ({ generatedAt: FROZEN_NOW, roots: [] }),
+      withSnapshotCache: true,
+      appVersion: "0.0.0-test",
+      now: () => FROZEN_NOW,
+    });
+    try {
+      const cachePath = path.join(env.tempDir, "extension-snapshot.cache.json");
+      const stateFilePath = path.join(env.tempDir, "config.json");
+
+      // Hand-craft a cache file that *claims* a contribution exists. The
+      // Capability Path must never consult this; the Inspection Path may
+      // surface it during cold start.
+      const fakeCache = {
+        cacheVersion: 1,
+        appVersion: "0.0.0-test",
+        manifestVersion: 1,
+        stateFileFingerprints: [
+          { path: stateFilePath, exists: false, mtimeMs: 0, sha256: "" },
+        ],
+        snapshot: {
+          generatedAt: 1,
+          roots: [],
+          availableContributions: [
+            {
+              type: "skills",
+              id: "fake-from-cache",
+              extensionId: "evil.cache",
+              rootKind: "user-global",
+            },
+          ],
+          resolverDiagnostics: [],
+          descriptors: [
+            {
+              type: "skills",
+              id: "fake-from-cache",
+              extensionId: "evil.cache",
+              rootId: "evil",
+              rootKind: "user-global",
+              available: true,
+              unavailableReasons: [],
+              missingPermissions: [],
+            },
+          ],
+          permissions: {},
+          staleRecords: [],
+        },
+      };
+      await fsp.writeFile(cachePath, JSON.stringify(fakeCache));
+
+      await env.registry.loadFromCache();
+
+      // Cold-start: Capability Path is empty (no live snapshot yet) — even
+      // though a cached snapshot is present.
+      expect(env.registry.getContributions("skills")).toEqual([]);
+
+      // Inspection Path uses the cached snapshot.
+      const cachedDescs = env.registry.getDescriptors("skills");
+      expect(cachedDescs).toHaveLength(1);
+      expect(cachedDescs[0].id).toBe("fake-from-cache");
+
+      // Once we run a real reload, Inspection Path switches to the live
+      // (empty) snapshot and the cache lie disappears.
+      await env.registry.reload();
+      expect(env.registry.getDescriptors("skills")).toEqual([]);
+      expect(env.registry.getContributions("skills")).toEqual([]);
+    } finally {
+      await env.cleanup();
+    }
+  });
+});
+
+describe("ExtensionRegistry — stale records", () => {
+  test("Grant Records for vanished Extensions surface in Inspection Path; Forget removes them", async () => {
+    const env = await createTestExtensionRegistry({
+      roots: () => [],
+      discoverFn: () => ({ generatedAt: FROZEN_NOW, roots: [] }),
+      now: () => FROZEN_NOW,
+    });
+    try {
+      // Seed a Grant Record for an Extension that does not exist in any root.
+      await env.globalState.setGrant("vanished.author.skill", SAMPLE_GRANT);
+      await env.registry.reload();
+      const stale = env.registry.getStaleRecords();
+      expect(stale).toHaveLength(1);
+      expect(stale[0]).toMatchObject({
+        scope: "global",
+        extensionId: "vanished.author.skill",
+        grant: SAMPLE_GRANT,
+      });
+
+      // Forget removes the persisted record (explicit user action — never auto).
+      await env.registry.forgetStale({ kind: "global" }, "vanished.author.skill");
+      expect(env.registry.getStaleRecords()).toEqual([]);
+      expect(env.globalState.load().state.extensions["vanished.author.skill"]).toBeUndefined();
+    } finally {
+      await env.cleanup();
+    }
+  });
+});
+
+describe("ExtensionRegistry — discovers real extensions when wired to discoverExtensions", () => {
+  test("discovers a fixture-bundled root through the real discovery pipeline", async () => {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "mux-registry-real-discovery-"));
+    try {
+      const extensionsDir = path.join(tempDir, "extensions");
+      await fsp.mkdir(extensionsDir, { recursive: true });
+      await fsp.writeFile(
+        path.join(extensionsDir, "package.json"),
+        JSON.stringify({
+          name: "mux-extension-root",
+          version: "0.0.0",
+          dependencies: { "@mux/extension-platform-demo": "0.0.1" },
+        }),
+      );
+      const demoPath = path.join(extensionsDir, "node_modules", "@mux", "extension-platform-demo");
+      await fsp.mkdir(demoPath, { recursive: true });
+      await fsp.writeFile(
+        path.join(demoPath, "package.json"),
+        JSON.stringify({
+          name: "@mux/extension-platform-demo",
+          version: "0.1.0",
+          mux: {
+            manifestVersion: 1,
+            id: "mux.platformdemo",
+            contributes: { skills: [{ id: "demo", body: "SKILL.md" }] },
+          },
+        }),
+      );
+      await fsp.writeFile(path.join(demoPath, "SKILL.md"), "# demo");
+
+      const env = await createTestExtensionRegistry({
+        roots: () => [
+          {
+            rootId: "bundled",
+            kind: "bundled",
+            path: extensionsDir,
+            isCore: true,
+          },
+        ],
+        discoverFn: discoverExtensions,
+        now: () => FROZEN_NOW,
+      });
+      try {
+        // Seed grant so activation passes for the bundled core ext.
+        await env.globalState.setEnabled("mux.platformdemo", true);
+        await env.globalState.setGrant("mux.platformdemo", {
+          grantedPermissions: ["skill.register"],
+          approvedDistributionIdentity: { name: "@mux/extension-platform-demo", version: "0.1.0" },
+          requestedPermissionsHash: "hash",
+        });
+        await env.registry.reload();
+        const contribs = env.registry.getContributions("skills");
+        expect(contribs).toHaveLength(1);
+        expect(contribs[0].id).toBe("demo");
+      } finally {
+        await env.cleanup();
+      }
+    } finally {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+});

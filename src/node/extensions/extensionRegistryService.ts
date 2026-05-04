@@ -1,0 +1,514 @@
+import { EventEmitter } from "events";
+
+import {
+  resolveConflicts,
+  type AvailableContribution,
+  type CandidateContribution,
+  type CandidateExtension,
+} from "@/common/extensions/conflictResolver";
+import type {
+  ExtensionStateRecord,
+  GrantRecord,
+} from "@/common/extensions/globalExtensionState";
+import {
+  CONTRIBUTION_TYPE_REGISTRATION_PERMISSIONS,
+  type ExtensionDiagnostic,
+  type RootKind,
+} from "@/common/extensions/manifestValidator";
+import {
+  calculatePermissions,
+  type CalculatePermissionsResult,
+  type ContributionPermissionRequirement,
+} from "@/common/extensions/permissionCalculator";
+import type { NormalizedProjectExtensionState } from "@/common/extensions/projectExtensionState";
+import type { NormalizedGlobalExtensionState } from "@/common/extensions/globalExtensionState";
+import {
+  discoverExtensions,
+  type DiscoverExtensionsInput,
+  type DiscoveredContribution,
+  type DiscoveredExtension,
+  type DiscoveryStateLookup,
+  type DiscoveryStateLookupContext,
+  type ExtensionRootDescriptor,
+  type ExtensionSnapshot as DiscoverySnapshot,
+  type RootDiscoveryResult,
+} from "@/node/extensions/extensionDiscoveryService";
+import type { GlobalExtensionStateService } from "@/node/extensions/globalExtensionStateService";
+import type { ProjectExtensionStateService } from "@/node/extensions/projectExtensionStateService";
+import type { SnapshotCacheService } from "@/node/extensions/snapshotCacheService";
+
+export type ExtensionScope =
+  | { kind: "global" }
+  | { kind: "project-local"; projectPath: string };
+
+export type UnavailableReason =
+  | "manifest-invalid"
+  | "untrusted-root"
+  | "disabled"
+  | "ungranted"
+  | "missing-permissions"
+  | "body-failed"
+  | "conflict";
+
+export interface InspectionDescriptor {
+  type: string;
+  id: string;
+  extensionId: string;
+  rootId: string;
+  rootKind: RootKind;
+  available: boolean;
+  unavailableReasons: UnavailableReason[];
+  missingPermissions: string[];
+}
+
+export interface StaleRecord {
+  scope: "global" | "project-local";
+  // Set when scope === "project-local".
+  projectPath?: string;
+  extensionId: string;
+  grant: GrantRecord;
+}
+
+export interface RegistrySnapshot {
+  generatedAt: number;
+  roots: RootDiscoveryResult[];
+  // Capability Path output: the resolved, post-conflict, permission-gated
+  // contributions. Consumers MUST read this through getContributions() so the
+  // Inspection Path's cache fallback never bleeds into capability decisions.
+  availableContributions: AvailableContribution[];
+  resolverDiagnostics: ExtensionDiagnostic[];
+  // Inspection Path payload: per-contribution availability + reasons across
+  // every root, even ones the Capability Path filtered out.
+  descriptors: InspectionDescriptor[];
+  permissions: Record<string, CalculatePermissionsResult>;
+  staleRecords: StaleRecord[];
+}
+
+export type DiscoverFn = (
+  input: DiscoverExtensionsInput,
+) => DiscoverySnapshot | Promise<DiscoverySnapshot>;
+
+export type RootsFn = () =>
+  | readonly ExtensionRootDescriptor[]
+  | Promise<readonly ExtensionRootDescriptor[]>;
+
+export type StateFilePathsFn = () => readonly string[] | Promise<readonly string[]>;
+
+export interface ExtensionRegistryOptions {
+  /** Enumerates the active Extension Roots for this reload. */
+  roots: RootsFn;
+  globalState: GlobalExtensionStateService;
+  projectState: ProjectExtensionStateService;
+  /** Optional Snapshot Cache used for cold-start hydration of the Inspection Path. */
+  snapshotCache?: SnapshotCacheService;
+  /**
+   * Returns the on-disk paths whose fingerprints control snapshot-cache validity.
+   * Required when `snapshotCache` is set.
+   */
+  stateFilePaths?: StateFilePathsFn;
+  perRootTimeoutMs?: number;
+  perFileTimeoutMs?: number;
+  now?: () => number;
+  /** Override discovery for tests; defaults to the production `discoverExtensions`. */
+  discoverFn?: DiscoverFn;
+}
+
+interface PreloadedState {
+  globalState: NormalizedGlobalExtensionState;
+  projectStates: Map<string, NormalizedProjectExtensionState>;
+  rootIdToProjectPath: Map<string, string>;
+  stateLookup: DiscoveryStateLookup;
+}
+
+// Owns the live Extension Snapshot. The Capability Path (`getContributions`)
+// reads only from `liveSnapshot`, never from any cache; the Inspection Path
+// (`getDescriptors`) may fall back to a cached snapshot during cold start so
+// the Settings UI can render before the first live discovery completes.
+//
+// Concurrency:
+// - Mutators serialize through `enqueue`; in-process callers see snapshot
+//   replacement as a single atomic ref assignment.
+// - Across processes, last-writer-wins is delivered by the underlying state
+//   services' atomic temp-rename writes; the Registry does not lock.
+export class ExtensionRegistry {
+  private liveSnapshot: RegistrySnapshot | null = null;
+  private cachedSnapshot: RegistrySnapshot | null = null;
+  private writeQueue: Promise<unknown> = Promise.resolve();
+  private readonly emitter = new EventEmitter();
+
+  constructor(private readonly options: ExtensionRegistryOptions) {}
+
+  onChanged(callback: () => void): () => void {
+    this.emitter.on("changed", callback);
+    return () => {
+      this.emitter.off("changed", callback);
+    };
+  }
+
+  getSnapshot(): RegistrySnapshot | null {
+    return this.liveSnapshot;
+  }
+
+  getCachedSnapshot(): RegistrySnapshot | null {
+    return this.cachedSnapshot;
+  }
+
+  // Capability Path: returns post-conflict, permission-gated contributions
+  // from the live snapshot only. Returns [] before the first live discovery
+  // even if a cached snapshot is available.
+  getContributions(type: string): AvailableContribution[] {
+    if (!this.liveSnapshot) return [];
+    return this.liveSnapshot.availableContributions.filter((c) => c.type === type);
+  }
+
+  // Inspection Path: live first; cache fallback during cold start. Includes
+  // unavailable contributions with reasons so the Settings UI can explain
+  // why a contribution is not active.
+  getDescriptors(type: string): InspectionDescriptor[] {
+    const snap = this.liveSnapshot ?? this.cachedSnapshot;
+    if (!snap) return [];
+    return snap.descriptors.filter((d) => d.type === type);
+  }
+
+  getStaleRecords(): StaleRecord[] {
+    const snap = this.liveSnapshot ?? this.cachedSnapshot;
+    return snap?.staleRecords ?? [];
+  }
+
+  async loadFromCache(): Promise<void> {
+    const cache = this.options.snapshotCache;
+    const pathsFn = this.options.stateFilePaths;
+    if (!cache || !pathsFn) return;
+    const paths = await pathsFn();
+    const snap = await cache.read<RegistrySnapshot>(paths);
+    if (snap) this.cachedSnapshot = snap;
+  }
+
+  async reload(): Promise<void> {
+    return this.enqueue(() => this.runReload());
+  }
+
+  async reloadRoot(rootId: string): Promise<void> {
+    return this.enqueue(() => this.runReloadRoot(rootId));
+  }
+
+  async trustRoot(projectPath: string): Promise<void> {
+    return this.enqueue(async () => {
+      await this.options.projectState.setRootTrusted(projectPath, true);
+      await this.runReload();
+    });
+  }
+
+  async untrustRoot(projectPath: string): Promise<void> {
+    return this.enqueue(async () => {
+      await this.options.projectState.setRootTrusted(projectPath, false);
+      await this.runReload();
+    });
+  }
+
+  async setEnabled(scope: ExtensionScope, extensionId: string, enabled: boolean): Promise<void> {
+    return this.enqueue(async () => {
+      if (scope.kind === "global") {
+        await this.options.globalState.setEnabled(extensionId, enabled);
+      } else {
+        await this.options.projectState.setEnabled(scope.projectPath, extensionId, enabled);
+      }
+      await this.runReload();
+    });
+  }
+
+  async setGrant(scope: ExtensionScope, extensionId: string, grant: GrantRecord): Promise<void> {
+    return this.enqueue(async () => {
+      if (scope.kind === "global") {
+        await this.options.globalState.setGrant(extensionId, grant);
+      } else {
+        await this.options.projectState.setGrant(scope.projectPath, extensionId, grant);
+      }
+      await this.runReload();
+    });
+  }
+
+  async removeGrant(scope: ExtensionScope, extensionId: string): Promise<void> {
+    return this.enqueue(async () => {
+      if (scope.kind === "global") {
+        await this.options.globalState.removeGrant(extensionId);
+      } else {
+        await this.options.projectState.removeGrant(scope.projectPath, extensionId);
+      }
+      await this.runReload();
+    });
+  }
+
+  async forgetStale(scope: ExtensionScope, extensionId: string): Promise<void> {
+    return this.enqueue(async () => {
+      if (scope.kind === "global") {
+        await this.options.globalState.forget(extensionId);
+      } else {
+        await this.options.projectState.forget(scope.projectPath, extensionId);
+      }
+      await this.runReload();
+    });
+  }
+
+  // Serialize mutations so an in-flight reload doesn't observe a partial
+  // snapshot. Failures detach from the queue without poisoning subsequent ops.
+  private enqueue<T>(fn: () => Promise<T>): Promise<T> {
+    const next = this.writeQueue.then(fn, fn);
+    this.writeQueue = next.catch(() => undefined);
+    return next;
+  }
+
+  private async runReload(): Promise<void> {
+    const now = this.options.now?.() ?? Date.now();
+    const roots = await this.options.roots();
+    const preloaded = await this.preloadState(roots);
+    const discover = this.options.discoverFn ?? discoverExtensions;
+    const discovery = await discover({
+      roots,
+      state: preloaded.stateLookup,
+      perRootTimeoutMs: this.options.perRootTimeoutMs,
+      perFileTimeoutMs: this.options.perFileTimeoutMs,
+      now,
+    });
+    const next = this.composeSnapshot(discovery, now, preloaded);
+    this.liveSnapshot = next;
+    await this.maybeWriteCache(next);
+    this.emitter.emit("changed");
+  }
+
+  private async runReloadRoot(rootId: string): Promise<void> {
+    const previous = this.liveSnapshot;
+    if (!previous) return this.runReload();
+    const allRoots = await this.options.roots();
+    const target = allRoots.find((r) => r.rootId === rootId);
+    if (!target) return this.runReload();
+    const now = this.options.now?.() ?? Date.now();
+    const preloaded = await this.preloadState(allRoots);
+    const discover = this.options.discoverFn ?? discoverExtensions;
+    const discovery = await discover({
+      roots: [target],
+      state: preloaded.stateLookup,
+      perRootTimeoutMs: this.options.perRootTimeoutMs,
+      perFileTimeoutMs: this.options.perFileTimeoutMs,
+      now,
+    });
+    const splicedRoots = previous.roots.map((r) =>
+      r.rootId === rootId ? discovery.roots[0] : r,
+    );
+    if (!splicedRoots.some((r) => r.rootId === rootId)) {
+      splicedRoots.push(discovery.roots[0]);
+    }
+    const splicedDiscovery: DiscoverySnapshot = { generatedAt: now, roots: splicedRoots };
+    const next = this.composeSnapshot(splicedDiscovery, now, preloaded);
+    this.liveSnapshot = next;
+    await this.maybeWriteCache(next);
+    this.emitter.emit("changed");
+  }
+
+  private async preloadState(
+    roots: readonly ExtensionRootDescriptor[],
+  ): Promise<PreloadedState> {
+    const globalState = this.options.globalState.load().state;
+    const projectStates = new Map<string, NormalizedProjectExtensionState>();
+    const rootIdToProjectPath = new Map<string, string>();
+    for (const root of roots) {
+      if (root.kind !== "project-local") continue;
+      rootIdToProjectPath.set(root.rootId, root.path);
+      if (!projectStates.has(root.path)) {
+        const ps = (await this.options.projectState.load(root.path)).state;
+        projectStates.set(root.path, ps);
+      }
+    }
+
+    const recordFor = (ctx: DiscoveryStateLookupContext): ExtensionStateRecord | undefined => {
+      if (ctx.rootKind === "project-local") {
+        const projectPath = rootIdToProjectPath.get(ctx.rootId);
+        if (!projectPath) return undefined;
+        return projectStates.get(projectPath)?.extensions[ctx.extensionId];
+      }
+      return globalState.extensions[ctx.extensionId];
+    };
+
+    const stateLookup: DiscoveryStateLookup = {
+      isEnabled: (ctx) => recordFor(ctx)?.enabled ?? ctx.isBundled,
+      getGrantRecord: (ctx) => recordFor(ctx)?.grant,
+    };
+
+    return { globalState, projectStates, rootIdToProjectPath, stateLookup };
+  }
+
+  private composeSnapshot(
+    discovery: DiscoverySnapshot,
+    now: number,
+    preloaded: PreloadedState,
+  ): RegistrySnapshot {
+    const permissions: Record<string, CalculatePermissionsResult> = {};
+    const candidates: CandidateExtension[] = [];
+    const descriptors: InspectionDescriptor[] = [];
+    const liveExtensionIds = new Set<string>();
+
+    for (const root of discovery.roots) {
+      for (const ext of root.extensions) {
+        liveExtensionIds.add(ext.extensionId);
+        const grant = lookupGrant(ext, root.rootId, preloaded);
+        const permResult = computePermissions(ext, grant);
+        permissions[ext.extensionId] = permResult;
+
+        const isTrusted = root.trusted;
+        for (const c of ext.contributions) {
+          const reasons = collectUnavailableReasons(ext, c, permResult, isTrusted);
+          const permEntry = permResult.contributions.find(
+            (pc) => pc.type === c.type && pc.id === c.id,
+          );
+          descriptors.push({
+            type: c.type,
+            id: c.id,
+            extensionId: ext.extensionId,
+            rootId: ext.rootId,
+            rootKind: ext.rootKind,
+            available: reasons.length === 0,
+            unavailableReasons: reasons,
+            missingPermissions: permEntry?.missingPermissions ?? [],
+          });
+        }
+
+        if (!ext.activated) continue;
+        const allowed: CandidateContribution[] = [];
+        for (const c of ext.contributions) {
+          if (!c.activated) continue;
+          const permEntry = permResult.contributions.find(
+            (pc) => pc.type === c.type && pc.id === c.id,
+          );
+          if (permEntry?.available) allowed.push({ type: c.type, id: c.id });
+        }
+        if (allowed.length === 0) continue;
+        candidates.push({
+          extensionId: ext.extensionId,
+          rootKind: ext.rootKind,
+          isCore: ext.isCore,
+          contributions: allowed,
+        });
+      }
+    }
+
+    const conflict = resolveConflicts({ candidates, now });
+
+    // Annotate descriptors that lost a Conflict Resolver pass with the
+    // "conflict" reason so the Settings UI can render the explanation
+    // alongside other unavailability reasons.
+    const conflictByExtension = new Map<string, Set<string>>();
+    for (const diag of conflict.diagnostics) {
+      if (diag.code !== "extension.identity.conflict" && diag.code !== "contribution.identity.conflict") {
+        continue;
+      }
+      if (!diag.extensionId) continue;
+      const set = conflictByExtension.get(diag.extensionId) ?? new Set<string>();
+      const ref = diag.contributionRef;
+      // For extension-identity conflicts, mark every contribution; for
+      // contribution-identity conflicts, mark only the referenced one.
+      set.add(ref ? `${ref.type}::${ref.id ?? ""}` : "*");
+      conflictByExtension.set(diag.extensionId, set);
+    }
+    for (const d of descriptors) {
+      const marks = conflictByExtension.get(d.extensionId);
+      if (!marks) continue;
+      if (marks.has("*") || marks.has(`${d.type}::${d.id}`)) {
+        if (!d.unavailableReasons.includes("conflict")) {
+          d.unavailableReasons.push("conflict");
+        }
+        d.available = false;
+      }
+    }
+
+    const staleRecords = computeStaleRecords(preloaded, liveExtensionIds);
+
+    return {
+      generatedAt: now,
+      roots: discovery.roots,
+      availableContributions: conflict.availableContributions,
+      resolverDiagnostics: conflict.diagnostics,
+      descriptors,
+      permissions,
+      staleRecords,
+    };
+  }
+
+  private async maybeWriteCache(snapshot: RegistrySnapshot): Promise<void> {
+    const cache = this.options.snapshotCache;
+    const pathsFn = this.options.stateFilePaths;
+    if (!cache || !pathsFn) return;
+    const paths = await pathsFn();
+    await cache.write(snapshot, paths);
+  }
+}
+
+function lookupGrant(
+  ext: DiscoveredExtension,
+  rootId: string,
+  preloaded: PreloadedState,
+): GrantRecord | undefined {
+  if (ext.rootKind === "project-local") {
+    const projectPath = preloaded.rootIdToProjectPath.get(rootId);
+    if (!projectPath) return undefined;
+    return preloaded.projectStates.get(projectPath)?.extensions[ext.extensionId]?.grant;
+  }
+  return preloaded.globalState.extensions[ext.extensionId]?.grant;
+}
+
+function computePermissions(
+  ext: DiscoveredExtension,
+  grant: GrantRecord | undefined,
+): CalculatePermissionsResult {
+  const requirements: ContributionPermissionRequirement[] = ext.manifest.contributions.map((c) => ({
+    type: c.type,
+    id: c.id,
+    registrationPermission:
+      CONTRIBUTION_TYPE_REGISTRATION_PERMISSIONS[c.type] ?? `${c.type}.register`,
+  }));
+  return calculatePermissions({
+    manifest: {
+      requestedPermissions: ext.manifest.requestedPermissions,
+      contributions: requirements,
+      distributionIdentity: { name: ext.packageName, version: ext.packageVersion },
+    },
+    grantRecord: grant,
+  });
+}
+
+function collectUnavailableReasons(
+  ext: DiscoveredExtension,
+  contribution: DiscoveredContribution,
+  permResult: CalculatePermissionsResult,
+  rootTrusted: boolean,
+): UnavailableReason[] {
+  const reasons: UnavailableReason[] = [];
+  if (!rootTrusted) reasons.push("untrusted-root");
+  if (!ext.enabled) reasons.push("disabled");
+  if (!ext.granted) reasons.push("ungranted");
+  const permEntry = permResult.contributions.find(
+    (pc) => pc.type === contribution.type && pc.id === contribution.id,
+  );
+  if (permEntry && !permEntry.available) reasons.push("missing-permissions");
+  if (ext.activated && !contribution.activated) reasons.push("body-failed");
+  return reasons;
+}
+
+function computeStaleRecords(
+  preloaded: PreloadedState,
+  liveExtensionIds: ReadonlySet<string>,
+): StaleRecord[] {
+  const stale: StaleRecord[] = [];
+  for (const [extensionId, record] of Object.entries(preloaded.globalState.extensions)) {
+    if (record.grant && !liveExtensionIds.has(extensionId)) {
+      stale.push({ scope: "global", extensionId, grant: record.grant });
+    }
+  }
+  for (const [projectPath, projectState] of preloaded.projectStates) {
+    for (const [extensionId, record] of Object.entries(projectState.extensions)) {
+      if (record.grant && !liveExtensionIds.has(extensionId)) {
+        stale.push({ scope: "project-local", projectPath, extensionId, grant: record.grant });
+      }
+    }
+  }
+  return stale;
+}

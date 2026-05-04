@@ -95,7 +95,7 @@ const KNOWN_TOP_LEVEL_FIELDS = new Set([
 
 // `singular` is the prefix used to materialize the type's Inferred
 // Registration Permission (`<singular>.register`).
-const CONTRIBUTION_TYPES: ReadonlyArray<{
+export const CONTRIBUTION_TYPES: ReadonlyArray<{
   key: string;
   singular: string;
   schema: ZodType;
@@ -119,6 +119,12 @@ const CONTRIBUTION_TYPES: ReadonlyArray<{
 ];
 
 const KNOWN_CONTRIBUTES_KEYS = new Set(CONTRIBUTION_TYPES.map((c) => c.key));
+
+// Maps a contributes-key (e.g., "skills") to its Inferred Registration
+// Permission (e.g., "skill.register"). Exposed for downstream consumers
+// (e.g., the Registry Service) that need to drive the Permission Calculator.
+export const CONTRIBUTION_TYPE_REGISTRATION_PERMISSIONS: Readonly<Record<string, string>> =
+  Object.fromEntries(CONTRIBUTION_TYPES.map((c) => [c.key, `${c.singular}.register`]));
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
