@@ -311,6 +311,18 @@ export class PolicyService {
     return allow.remote;
   }
 
+  // Governor policy hook for the EXTENSION_PLATFORM kill switch. Returns
+  // `false` only when the active policy explicitly sets
+  // `extensionPlatform: false`; otherwise returns `true` so the local
+  // experiment stays authoritative. `blocked` enforcement implicitly disables
+  // the platform along with every other capability.
+  isExtensionPlatformAllowed(): boolean {
+    if (this.status.state === "blocked") {
+      return false;
+    }
+    return this.effectivePolicy?.extensionPlatform !== false;
+  }
+
   isRuntimeAllowed(runtimeConfig: RuntimeConfig | undefined): boolean {
     if (this.status.state === "blocked") {
       return false;
@@ -454,6 +466,8 @@ export class PolicyService {
 
         runtimes:
           parsed.runtimes && parsed.runtimes.length > 0 ? parsed.runtimes.map((r) => r.id) : null,
+
+        extensionPlatform: parsed.extensionPlatform ?? null,
       };
 
       this.updateState({ source: schemaSource, status: { state: "enforced" }, policy: effective });

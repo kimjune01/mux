@@ -747,3 +747,111 @@ describe("ExtensionRegistry — discovers real extensions when wired to discover
     }
   });
 });
+
+describe("ExtensionRegistry — EXTENSION_PLATFORM kill switch", () => {
+  const userRoot: ExtensionRootDescriptor = {
+    rootId: "user-global",
+    kind: "user-global",
+    path: "/fake/user-global",
+  };
+
+  const buildDiscoverFn = () =>
+    stubDiscoverFn(({ roots }) => [
+      makeRoot(roots[0], [
+        makeExtension({
+          extensionId: "author.skill",
+          rootId: "user-global",
+          rootKind: "user-global",
+          packageName: "@author/skill",
+          contributions: [{ type: "skills", id: "demo" }],
+        }),
+      ]),
+    ]);
+
+  test("reload() short-circuits to an empty snapshot without invoking discoverFn", async () => {
+    let discoverCalls = 0;
+    const env = await createTestExtensionRegistry({
+      roots: () => [userRoot],
+      discoverFn: (input) => {
+        discoverCalls += 1;
+        return buildDiscoverFn()(input);
+      },
+      isEnabled: () => false,
+      now: () => FROZEN_NOW,
+    });
+    try {
+      await env.globalState.setGrant("author.skill", SAMPLE_GRANT);
+
+      await env.registry.reload();
+
+      expect(discoverCalls).toBe(0);
+      const snap = env.registry.getSnapshot();
+      expect(snap).not.toBeNull();
+      expect(snap!.roots).toEqual([]);
+      expect(snap!.availableContributions).toEqual([]);
+      expect(snap!.descriptors).toEqual([]);
+      expect(env.registry.getContributions("skills")).toEqual([]);
+      expect(env.registry.getDescriptors("skills")).toEqual([]);
+    } finally {
+      await env.cleanup();
+    }
+  });
+
+  test("toggling on restores prior contributions without re-prompting", async () => {
+    let killSwitch = false;
+    const env = await createTestExtensionRegistry({
+      roots: () => [userRoot],
+      discoverFn: buildDiscoverFn(),
+      isEnabled: () => killSwitch,
+      now: () => FROZEN_NOW,
+    });
+    try {
+      // Pre-seed grant so toggling on lights up the contribution end-to-end
+      // without any user-facing consent step.
+      await env.globalState.setGrant("author.skill", SAMPLE_GRANT);
+
+      await env.registry.reload();
+      expect(env.registry.getContributions("skills")).toEqual([]);
+      // Persisted state is preserved across the kill-switch-off reload.
+      expect(env.globalState.load().state.extensions["author.skill"]?.grant).toEqual(SAMPLE_GRANT);
+
+      killSwitch = true;
+      await env.registry.reload();
+      const contribs = env.registry.getContributions("skills");
+      expect(contribs).toHaveLength(1);
+      expect(contribs[0]).toMatchObject({ extensionId: "author.skill", id: "demo" });
+    } finally {
+      await env.cleanup();
+    }
+  });
+
+  test("Governor-style disable produces the same off-state as the experiment toggle", async () => {
+    let isEnabled = true;
+    const env = await createTestExtensionRegistry({
+      roots: () => [userRoot],
+      discoverFn: buildDiscoverFn(),
+      isEnabled: () => isEnabled,
+      now: () => FROZEN_NOW,
+    });
+    try {
+      await env.globalState.setGrant("author.skill", SAMPLE_GRANT);
+
+      // Enabled → contribution registered.
+      await env.registry.reload();
+      expect(env.registry.getContributions("skills")).toHaveLength(1);
+
+      // Flip the unified gate (proxy for either experiment-off or Governor
+      // policy with `extensionPlatform: false`). Both surfaces converge on
+      // the same `isEnabled() === false` signal, so the snapshot must match.
+      isEnabled = false;
+      await env.registry.reload();
+      const offSnap = env.registry.getSnapshot();
+      expect(offSnap!.roots).toEqual([]);
+      expect(offSnap!.availableContributions).toEqual([]);
+      expect(offSnap!.descriptors).toEqual([]);
+      expect(env.registry.getContributions("skills")).toEqual([]);
+    } finally {
+      await env.cleanup();
+    }
+  });
+});

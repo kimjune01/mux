@@ -418,4 +418,52 @@ describe("PolicyService", () => {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
   });
+
+  test("isExtensionPlatformAllowed defaults to true when policy is disabled or omits the field", async () => {
+    delete process.env.MUX_POLICY_FILE;
+    const service = new PolicyService(config);
+    await service.initialize();
+
+    expect(service.isExtensionPlatformAllowed()).toBe(true);
+    service.dispose();
+  });
+
+  test("isExtensionPlatformAllowed returns false when policy explicitly disables the platform", async () => {
+    await writeFile(
+      policyPath,
+      JSON.stringify({
+        policy_format_version: "0.1",
+        extensionPlatform: false,
+      }),
+      "utf-8"
+    );
+    process.env.MUX_POLICY_FILE = policyPath;
+
+    const service = new PolicyService(config);
+    await service.initialize();
+
+    expect(service.isEnforced()).toBe(true);
+    expect(service.isExtensionPlatformAllowed()).toBe(false);
+    service.dispose();
+  });
+
+  test("policy with unknown forward-compatible fields still parses (passthrough)", async () => {
+    await writeFile(
+      policyPath,
+      JSON.stringify({
+        policy_format_version: "0.1",
+        extensionPlatform: true,
+        future_unknown_field: { nested: "ignored" },
+      }),
+      "utf-8"
+    );
+    process.env.MUX_POLICY_FILE = policyPath;
+
+    const service = new PolicyService(config);
+    await service.initialize();
+
+    expect(service.isEnforced()).toBe(true);
+    expect(service.isExtensionPlatformAllowed()).toBe(true);
+    service.dispose();
+  });
 });

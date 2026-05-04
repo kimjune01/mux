@@ -30,6 +30,7 @@ export interface CreateTestExtensionRegistryOptions {
   now?: () => number;
   perRootTimeoutMs?: number;
   perFileTimeoutMs?: number;
+  isEnabled?: () => boolean;
 }
 
 export interface TestExtensionRegistry {
@@ -75,6 +76,7 @@ export async function createTestExtensionRegistry(
     perRootTimeoutMs: options.perRootTimeoutMs,
     perFileTimeoutMs: options.perFileTimeoutMs,
     discoverFn: options.discoverFn,
+    isEnabled: options.isEnabled,
   });
 
   return {

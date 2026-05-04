@@ -80,7 +80,9 @@ export interface ValidateManifestInput {
 
 // Reserved Extension Identity Prefix per ADR-0005. Checked before envelope
 // validation so a regex/schema regression in one place can't open the boundary.
-const RESERVED_PREFIX_REGEX = /^mux(\..*)?$/;
+// Also consumed by the Extension Telemetry Layer (US-016) to gate identifier
+// fields so only Mux-controlled identities can ever appear in telemetry.
+export const RESERVED_EXTENSION_IDENTITY_PREFIX_REGEX = /^mux(\..*)?$/;
 
 const KNOWN_TOP_LEVEL_FIELDS = new Set([
   "manifestVersion",
@@ -151,7 +153,7 @@ export function validateManifest(input: ValidateManifestInput): ManifestValidati
   if (
     input.rootKind !== "bundled" &&
     rawId !== undefined &&
-    RESERVED_PREFIX_REGEX.test(rawId)
+    RESERVED_EXTENSION_IDENTITY_PREFIX_REGEX.test(rawId)
   ) {
     diagnostics.push({
       code: "extension.identity.reserved",

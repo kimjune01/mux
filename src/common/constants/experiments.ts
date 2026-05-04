@@ -16,6 +16,7 @@ export const EXPERIMENT_IDS = {
   ADVISOR_TOOL: "advisor-tool",
   WORKSPACE_HEARTBEATS: "workspace-heartbeats",
   PORTABLE_DESKTOP: "portable-desktop",
+  EXTENSION_PLATFORM: "extension-platform",
 } as const;
 
 export type ExperimentId = (typeof EXPERIMENT_IDS)[keyof typeof EXPERIMENT_IDS];
@@ -129,6 +130,14 @@ export const EXPERIMENTS: Record<ExperimentId, ExperimentDefinition> = {
     enabledByDefault: false,
     userOverridable: true,
     platformRestriction: ["linux"],
+    showInSettings: true,
+  },
+  [EXPERIMENT_IDS.EXTENSION_PLATFORM]: {
+    id: EXPERIMENT_IDS.EXTENSION_PLATFORM,
+    name: "Extension Platform",
+    description: "Discover, validate, and register Mux Extensions (kill switch)",
+    enabledByDefault: true,
+    userOverridable: true,
     showInSettings: true,
   },
 };

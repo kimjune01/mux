@@ -73,8 +73,12 @@ export const PolicyFileSchema = z
 
     // Empty/undefined means "allow all".
     runtimes: z.array(PolicyRuntimeAccessSchema).optional(),
+
+    // EXTENSION_PLATFORM Governor kill switch. `false` disables the platform
+    // on managed clients; undefined defers to the local experiment.
+    extensionPlatform: z.boolean().optional(),
   })
-  .strict();
+  .passthrough();
 export type PolicyFile = z.infer<typeof PolicyFileSchema>;
 
 export const PolicyStatusSchema = z
@@ -114,6 +118,10 @@ export const EffectivePolicySchema = z
 
     // null means "allow all runtimes".
     runtimes: z.array(PolicyRuntimeIdSchema).nullable(),
+
+    // null means "policy expresses no opinion"; consumers fall back to the
+    // local EXTENSION_PLATFORM experiment.
+    extensionPlatform: z.boolean().nullable(),
   })
   .strict();
 export type EffectivePolicy = z.infer<typeof EffectivePolicySchema>;

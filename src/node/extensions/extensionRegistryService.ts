@@ -67,6 +67,20 @@ export interface StaleRecord {
   projectPath?: string;
   extensionId: string;
   grant: GrantRecord;
+  // Synthetic rootId so the IPC layer can target stale records with the same
+  // `{ rootId, extensionId }` shape used for live roots. Stale records have no
+  // live root; we mint a stable id from scope so the frontend can call
+  // `forgetStale({ rootId, extensionId })` without a separate API.
+  rootId: string;
+}
+
+// Synthetic rootId for global stale records. Live global roots (bundled,
+// user-global) have their own rootIds supplied by their producer; this is only
+// used for stale records that have no matching live root.
+export const STALE_GLOBAL_ROOT_ID = "global";
+
+export function staleProjectLocalRootId(projectPath: string): string {
+  return `project-local:${projectPath}`;
 }
 
 export interface RegistrySnapshot {
@@ -111,6 +125,14 @@ export interface ExtensionRegistryOptions {
   now?: () => number;
   /** Override discovery for tests; defaults to the production `discoverExtensions`. */
   discoverFn?: DiscoverFn;
+  /**
+   * EXTENSION_PLATFORM kill switch. When this returns `false`, `reload()`
+   * short-circuits to an empty snapshot without invoking `discoverFn`, and
+   * Capability/Inspection paths surface no contributions. Persisted trust /
+   * grant state is left untouched so flipping back to `true` restores the
+   * prior state on the next reload. Defaults to always-enabled.
+   */
+  isEnabled?: () => boolean;
 }
 
 interface PreloadedState {
@@ -173,6 +195,30 @@ export class ExtensionRegistry {
   getStaleRecords(): StaleRecord[] {
     const snap = this.liveSnapshot ?? this.cachedSnapshot;
     return snap?.staleRecords ?? [];
+  }
+
+  // Translate an IPC-supplied `rootId` to an `ExtensionScope`. Looks up the
+  // current live snapshot first (so live roots resolve to their kind/path),
+  // then falls back to stale records (which carry their own synthetic rootId).
+  // Returns `null` when the rootId isn't recognized so callers can throw a
+  // meaningful 404-style error.
+  resolveScopeByRootId(rootId: string): ExtensionScope | null {
+    const live = this.liveSnapshot ?? this.cachedSnapshot;
+    const liveRoot = live?.roots.find((r) => r.rootId === rootId);
+    if (liveRoot) {
+      if (liveRoot.kind === "project-local") {
+        return { kind: "project-local", projectPath: liveRoot.path };
+      }
+      return { kind: "global" };
+    }
+    const stale = (live?.staleRecords ?? []).find((s) => s.rootId === rootId);
+    if (stale) {
+      if (stale.scope === "project-local" && stale.projectPath) {
+        return { kind: "project-local", projectPath: stale.projectPath };
+      }
+      return { kind: "global" };
+    }
+    return null;
   }
 
   async loadFromCache(): Promise<void> {
@@ -260,6 +306,11 @@ export class ExtensionRegistry {
 
   private async runReload(): Promise<void> {
     const now = this.options.now?.() ?? Date.now();
+    if (this.options.isEnabled && !this.options.isEnabled()) {
+      this.liveSnapshot = emptySnapshot(now);
+      this.emitter.emit("changed");
+      return;
+    }
     const roots = await this.options.roots();
     const preloaded = await this.preloadState(roots);
     const discover = this.options.discoverFn ?? discoverExtensions;
@@ -277,6 +328,9 @@ export class ExtensionRegistry {
   }
 
   private async runReloadRoot(rootId: string): Promise<void> {
+    if (this.options.isEnabled && !this.options.isEnabled()) {
+      return this.runReload();
+    }
     const previous = this.liveSnapshot;
     if (!previous) return this.runReload();
     const allRoots = await this.options.roots();
@@ -442,6 +496,18 @@ export class ExtensionRegistry {
   }
 }
 
+function emptySnapshot(now: number): RegistrySnapshot {
+  return {
+    generatedAt: now,
+    roots: [],
+    availableContributions: [],
+    resolverDiagnostics: [],
+    descriptors: [],
+    permissions: {},
+    staleRecords: [],
+  };
+}
+
 function lookupGrant(
   ext: DiscoveredExtension,
   rootId: string,
@@ -500,13 +566,24 @@ function computeStaleRecords(
   const stale: StaleRecord[] = [];
   for (const [extensionId, record] of Object.entries(preloaded.globalState.extensions)) {
     if (record.grant && !liveExtensionIds.has(extensionId)) {
-      stale.push({ scope: "global", extensionId, grant: record.grant });
+      stale.push({
+        scope: "global",
+        extensionId,
+        grant: record.grant,
+        rootId: STALE_GLOBAL_ROOT_ID,
+      });
     }
   }
   for (const [projectPath, projectState] of preloaded.projectStates) {
     for (const [extensionId, record] of Object.entries(projectState.extensions)) {
       if (record.grant && !liveExtensionIds.has(extensionId)) {
-        stale.push({ scope: "project-local", projectPath, extensionId, grant: record.grant });
+        stale.push({
+          scope: "project-local",
+          projectPath,
+          extensionId,
+          grant: record.grant,
+          rootId: staleProjectLocalRootId(projectPath),
+        });
       }
     }
   }

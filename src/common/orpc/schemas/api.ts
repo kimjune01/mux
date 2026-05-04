@@ -2408,3 +2408,6 @@ export const ssh = {
     },
   },
 };
+
+// Re-export the extensions registry namespace from the dedicated schema file.
+export { extensions } from "./extensionRegistry";

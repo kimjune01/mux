@@ -41,6 +41,7 @@ import type { AnalyticsService } from "@/node/services/analytics/analyticsServic
 import type { DesktopBridgeServer } from "@/node/services/desktop/DesktopBridgeServer";
 import type { DesktopSessionManager } from "@/node/services/desktop/DesktopSessionManager";
 import type { DesktopTokenManager } from "@/node/services/desktop/DesktopTokenManager";
+import type { ExtensionRegistry } from "@/node/extensions/extensionRegistryService";
 
 export interface ORPCContext {
   config: Config;
@@ -85,5 +86,6 @@ export interface ORPCContext {
   desktopSessionManager: DesktopSessionManager;
   desktopTokenManager: DesktopTokenManager;
   desktopBridgeServer: DesktopBridgeServer;
+  extensionRegistry: ExtensionRegistry;
   headers?: IncomingHttpHeaders;
 }

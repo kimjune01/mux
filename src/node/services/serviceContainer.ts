@@ -40,6 +40,7 @@ import { DevToolsService } from "@/node/services/devToolsService";
 import { SessionTimingService } from "@/node/services/sessionTimingService";
 import { AnalyticsService } from "@/node/services/analytics/analyticsService";
 import { ExperimentsService } from "@/node/services/experimentsService";
+import { EXPERIMENT_IDS } from "@/common/constants/experiments";
 import { WorkspaceMcpOverridesService } from "@/node/services/workspaceMcpOverridesService";
 import { McpOauthService } from "@/node/services/mcpOauthService";
 import { HeartbeatService } from "@/node/services/heartbeatService";
@@ -66,6 +67,9 @@ import { ServerAuthService } from "@/node/services/serverAuthService";
 import { DesktopBridgeServer } from "@/node/services/desktop/DesktopBridgeServer";
 import { DesktopSessionManager } from "@/node/services/desktop/DesktopSessionManager";
 import { DesktopTokenManager } from "@/node/services/desktop/DesktopTokenManager";
+import { ExtensionRegistry } from "@/node/extensions/extensionRegistryService";
+import { GlobalExtensionStateService } from "@/node/extensions/globalExtensionStateService";
+import { ProjectExtensionStateService } from "@/node/extensions/projectExtensionStateService";
 import type { ORPCContext } from "@/node/orpc/context";
 import type { ExternalSecretResolver } from "@/common/types/secrets";
 
@@ -123,6 +127,7 @@ export class ServiceContainer {
   public readonly desktopSessionManager: DesktopSessionManager;
   public readonly desktopTokenManager: DesktopTokenManager;
   public readonly desktopBridgeServer: DesktopBridgeServer;
+  public readonly extensionRegistry: ExtensionRegistry;
   public readonly sshPromptService = new SshPromptService();
   private readonly ptyService: PTYService;
   public readonly idleCompactionService: IdleCompactionService;
@@ -287,6 +292,23 @@ export class ServiceContainer {
     this.coderService = coderService;
 
     this.serverAuthService = new ServerAuthService(config);
+
+    // Extension Registry: root resolution + discovery wiring is owned by a
+    // separate task, so the registry starts with an empty roots set. The IPC
+    // layer is fully exercised either way; once the resolver lands, only the
+    // `roots` callback changes.
+    this.extensionRegistry = new ExtensionRegistry({
+      roots: () => [],
+      globalState: new GlobalExtensionStateService(config),
+      projectState: new ProjectExtensionStateService(),
+      // EXTENSION_PLATFORM kill switch: disabled when either the local
+      // experiment is off OR the active Governor policy says so. Registry
+      // mutators stay live (the IPC surface is already gated by the Settings
+      // UI being hidden), but reload() short-circuits to an empty snapshot.
+      isEnabled: () =>
+        this.experimentsService.isExperimentEnabled(EXPERIMENT_IDS.EXTENSION_PLATFORM) &&
+        this.policyService.isExtensionPlatformAllowed(),
+    });
 
     const workspaceLifecycleHooks = new WorkspaceLifecycleHooks();
     const worktreeArchiveSnapshotService = new WorktreeArchiveSnapshotService(this.config);
@@ -493,6 +515,7 @@ export class ServiceContainer {
       desktopSessionManager: this.desktopSessionManager,
       desktopTokenManager: this.desktopTokenManager,
       desktopBridgeServer: this.desktopBridgeServer,
+      extensionRegistry: this.extensionRegistry,
     };
   }
 

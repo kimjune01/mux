@@ -88,6 +88,7 @@ import {
 } from "@/node/services/subagentTranscriptArtifacts";
 import { getErrorMessage } from "@/common/utils/errors";
 import { isProjectTrusted } from "@/node/utils/projectTrust";
+import type { ExtensionScope } from "@/node/extensions/extensionRegistryService";
 
 const RAW_QUERY_USER_ERROR_PATTERNS = [
   /^parser error:/i,
@@ -104,6 +105,19 @@ const RAW_QUERY_USER_ERROR_PATTERNS = [
 function shouldExposeRawQueryError(error: unknown): boolean {
   const message = getErrorMessage(error);
   return RAW_QUERY_USER_ERROR_PATTERNS.some((pattern) => pattern.test(message));
+}
+
+function resolveExtensionScopeOrThrow(
+  context: ORPCContext,
+  rootId: string,
+): ExtensionScope {
+  const scope = context.extensionRegistry.resolveScopeByRootId(rootId);
+  if (!scope) {
+    throw new ORPCError("NOT_FOUND", {
+      message: `rootId ${JSON.stringify(rootId)} does not match any Extension Root or Stale Record.`,
+    });
+  }
+  return scope;
 }
 
 /**
@@ -5018,6 +5032,97 @@ export const router = (authToken?: string) => {
             input.sectionTitle ?? input.sectionId ?? undefined
           ),
         })),
+    },
+    extensions: {
+      list: t
+        .input(schemas.extensions.list.input)
+        .output(schemas.extensions.list.output)
+        .handler(({ context }) => context.extensionRegistry.getSnapshot()),
+      onChanged: t
+        .input(schemas.extensions.onChanged.input)
+        .output(schemas.extensions.onChanged.output)
+        .handler(async function* ({ context, signal }) {
+          const queue = createAsyncEventQueue<void>();
+          const unsubscribe = context.extensionRegistry.onChanged(() => queue.push(undefined));
+          const onAbort = () => queue.end();
+          signal?.addEventListener("abort", onAbort, { once: true });
+          try {
+            yield* queue.iterate();
+          } finally {
+            signal?.removeEventListener("abort", onAbort);
+            unsubscribe();
+            queue.end();
+          }
+        }),
+      reload: t
+        .input(schemas.extensions.reload.input)
+        .output(schemas.extensions.reload.output)
+        .handler(async ({ context, input }) => {
+          if (input.rootId != null) {
+            await context.extensionRegistry.reloadRoot(input.rootId);
+          } else {
+            await context.extensionRegistry.reload();
+          }
+        }),
+      trustRoot: t
+        .input(schemas.extensions.trustRoot.input)
+        .output(schemas.extensions.trustRoot.output)
+        .handler(async ({ context, input }) => {
+          const scope = context.extensionRegistry.resolveScopeByRootId(input.rootId);
+          if (scope?.kind !== "project-local") {
+            throw new ORPCError("NOT_FOUND", {
+              message: `rootId ${JSON.stringify(input.rootId)} does not resolve to a project-local Extension Root.`,
+            });
+          }
+          await context.extensionRegistry.trustRoot(scope.projectPath);
+        }),
+      untrustRoot: t
+        .input(schemas.extensions.untrustRoot.input)
+        .output(schemas.extensions.untrustRoot.output)
+        .handler(async ({ context, input }) => {
+          const scope = context.extensionRegistry.resolveScopeByRootId(input.rootId);
+          if (scope?.kind !== "project-local") {
+            throw new ORPCError("NOT_FOUND", {
+              message: `rootId ${JSON.stringify(input.rootId)} does not resolve to a project-local Extension Root.`,
+            });
+          }
+          await context.extensionRegistry.untrustRoot(scope.projectPath);
+        }),
+      enable: t
+        .input(schemas.extensions.enable.input)
+        .output(schemas.extensions.enable.output)
+        .handler(async ({ context, input }) => {
+          const scope = resolveExtensionScopeOrThrow(context, input.rootId);
+          await context.extensionRegistry.setEnabled(scope, input.extensionId, true);
+        }),
+      disable: t
+        .input(schemas.extensions.disable.input)
+        .output(schemas.extensions.disable.output)
+        .handler(async ({ context, input }) => {
+          const scope = resolveExtensionScopeOrThrow(context, input.rootId);
+          await context.extensionRegistry.setEnabled(scope, input.extensionId, false);
+        }),
+      grant: t
+        .input(schemas.extensions.grant.input)
+        .output(schemas.extensions.grant.output)
+        .handler(async ({ context, input }) => {
+          const scope = resolveExtensionScopeOrThrow(context, input.rootId);
+          await context.extensionRegistry.setGrant(scope, input.extensionId, input.grant);
+        }),
+      revoke: t
+        .input(schemas.extensions.revoke.input)
+        .output(schemas.extensions.revoke.output)
+        .handler(async ({ context, input }) => {
+          const scope = resolveExtensionScopeOrThrow(context, input.rootId);
+          await context.extensionRegistry.removeGrant(scope, input.extensionId);
+        }),
+      forgetStale: t
+        .input(schemas.extensions.forgetStale.input)
+        .output(schemas.extensions.forgetStale.output)
+        .handler(async ({ context, input }) => {
+          const scope = resolveExtensionScopeOrThrow(context, input.rootId);
+          await context.extensionRegistry.forgetStale(scope, input.extensionId);
+        }),
     },
     ssh: {
       prompt: {
