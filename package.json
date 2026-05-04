@@ -276,6 +276,15 @@
     "files": [
       "dist/**/*"
     ],
+    "extraResources": [
+      {
+        "from": "build/extensions",
+        "to": "extensions",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
     "asarUnpack": [
       "dist/**/*.wasm",
       "dist/**/*.map",
