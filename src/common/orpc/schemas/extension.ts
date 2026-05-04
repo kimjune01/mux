@@ -112,12 +112,72 @@ export const CommandDescriptorSchema = makeDescriptorSchema({
   description: z.string().nullish(),
 });
 
+// Provisional Descriptors (inspection-only contribution types).
+//
+// The six schemas below cover Runtime Driver, Tool, MCP Server, Panel,
+// Agent Lifecycle Hook, and Secret Provider. They are descriptor-only:
+// no executable handler reference, no view/render hook, no runtime config —
+// just identity plus inspection metadata so authors can declare them in v1
+// manifests and Mux can surface them in the Extensions Settings Section.
+//
+// Per ADR-0002 and the v1 contribution support level table, these types
+// remain `inspection-only` until Mux defines a Host API. Their schemas may
+// evolve in **breaking** ways before reaching `available` Contribution
+// Support Level *without bumping descriptorVersion*; authors targeting
+// Provisional Descriptors must accept that schemas may change.
+//
+// `.passthrough()` (via makeDescriptorSchema) tolerates additive optional
+// fields at v1; the Manifest Validator (US-004) emits info-severity
+// diagnostics for unrecognized keys.
+
+export const RuntimeDriverDescriptorSchema = makeDescriptorSchema({
+  id: ContributionIdSchema,
+  displayName: z.string().nullish(),
+  description: z.string().nullish(),
+});
+
+export const ToolDescriptorSchema = makeDescriptorSchema({
+  id: ContributionIdSchema,
+  displayName: z.string().nullish(),
+  description: z.string().nullish(),
+});
+
+export const McpServerDescriptorSchema = makeDescriptorSchema({
+  id: ContributionIdSchema,
+  displayName: z.string().nullish(),
+  description: z.string().nullish(),
+});
+
+export const PanelDescriptorSchema = makeDescriptorSchema({
+  id: ContributionIdSchema,
+  displayName: z.string().nullish(),
+  description: z.string().nullish(),
+});
+
+export const AgentLifecycleHookDescriptorSchema = makeDescriptorSchema({
+  id: ContributionIdSchema,
+  displayName: z.string().nullish(),
+  description: z.string().nullish(),
+});
+
+export const SecretProviderDescriptorSchema = makeDescriptorSchema({
+  id: ContributionIdSchema,
+  displayName: z.string().nullish(),
+  description: z.string().nullish(),
+});
+
 export type SkillDescriptor = z.infer<typeof SkillDescriptorSchema>;
 export type AgentDescriptor = z.infer<typeof AgentDescriptorSchema>;
 export type ThemeDescriptor = z.infer<typeof ThemeDescriptorSchema>;
 export type LayoutDescriptor = z.infer<typeof LayoutDescriptorSchema>;
 export type RuntimePresetDescriptor = z.infer<typeof RuntimePresetDescriptorSchema>;
 export type CommandDescriptor = z.infer<typeof CommandDescriptorSchema>;
+export type RuntimeDriverDescriptor = z.infer<typeof RuntimeDriverDescriptorSchema>;
+export type ToolDescriptor = z.infer<typeof ToolDescriptorSchema>;
+export type McpServerDescriptor = z.infer<typeof McpServerDescriptorSchema>;
+export type PanelDescriptor = z.infer<typeof PanelDescriptorSchema>;
+export type AgentLifecycleHookDescriptor = z.infer<typeof AgentLifecycleHookDescriptorSchema>;
+export type SecretProviderDescriptor = z.infer<typeof SecretProviderDescriptorSchema>;
 export type ThemeTokenKey = z.infer<typeof ThemeTokenKeySchema>;
 
 // Contribution lists stay as `unknown[]` at the envelope level so the Manifest

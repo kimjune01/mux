@@ -1,0 +1,252 @@
+import type { ZodType } from "zod";
+import {
+  AgentDescriptorSchema,
+  AgentLifecycleHookDescriptorSchema,
+  CommandDescriptorSchema,
+  ExtensionIdentityRegex,
+  LayoutDescriptorSchema,
+  McpServerDescriptorSchema,
+  PanelDescriptorSchema,
+  RuntimeDriverDescriptorSchema,
+  RuntimePresetDescriptorSchema,
+  SecretProviderDescriptorSchema,
+  SkillDescriptorSchema,
+  ThemeDescriptorSchema,
+  ToolDescriptorSchema,
+} from "@/common/orpc/schemas/extension";
+
+export type RootKind = "bundled" | "user-global" | "project-local";
+
+export type ExtensionDiagnosticSeverity = "error" | "warn" | "info";
+
+export interface ExtensionDiagnosticContributionRef {
+  type: string;
+  index: number;
+  id?: string;
+}
+
+export interface ExtensionDiagnostic {
+  code: string;
+  severity: ExtensionDiagnosticSeverity;
+  message: string;
+  extensionId?: string;
+  contributionRef?: ExtensionDiagnosticContributionRef;
+  suggestedAction?: string;
+  occurredAt: number;
+}
+
+export interface ValidatedManifest {
+  manifestVersion: 1;
+  id: string;
+  displayName?: string;
+  description?: string;
+  publisher?: string;
+  homepage?: string;
+  // Explicit operational permissions plus Inferred Registration Permissions
+  // materialized from declared contributions (e.g., `skill.register`).
+  requestedPermissions: string[];
+}
+
+export type ManifestValidationResult =
+  | { ok: true; manifest: ValidatedManifest; diagnostics: ExtensionDiagnostic[] }
+  | { ok: false; diagnostics: ExtensionDiagnostic[] };
+
+export interface ValidateManifestInput {
+  rawMux: unknown;
+  pkg: unknown;
+  rootKind: RootKind;
+  /** Override the diagnostic timestamp for deterministic tests. */
+  now?: number;
+}
+
+// Reserved Extension Identity Prefix per ADR-0005. Checked before envelope
+// validation so a regex/schema regression in one place can't open the boundary.
+const RESERVED_PREFIX_REGEX = /^mux(\..*)?$/;
+
+const KNOWN_TOP_LEVEL_FIELDS = new Set([
+  "manifestVersion",
+  "id",
+  "contributes",
+  "displayName",
+  "description",
+  "publisher",
+  "homepage",
+  "requestedPermissions",
+]);
+
+// `singular` is the prefix used to materialize the type's Inferred
+// Registration Permission (`<singular>.register`).
+const CONTRIBUTION_TYPES: ReadonlyArray<{
+  key: string;
+  singular: string;
+  schema: ZodType;
+}> = [
+  { key: "skills", singular: "skill", schema: SkillDescriptorSchema },
+  { key: "agents", singular: "agent", schema: AgentDescriptorSchema },
+  { key: "themes", singular: "theme", schema: ThemeDescriptorSchema },
+  { key: "layouts", singular: "layout", schema: LayoutDescriptorSchema },
+  { key: "runtimePresets", singular: "runtimePreset", schema: RuntimePresetDescriptorSchema },
+  { key: "commands", singular: "command", schema: CommandDescriptorSchema },
+  { key: "runtimeDrivers", singular: "runtimeDriver", schema: RuntimeDriverDescriptorSchema },
+  { key: "tools", singular: "tool", schema: ToolDescriptorSchema },
+  { key: "mcpServers", singular: "mcpServer", schema: McpServerDescriptorSchema },
+  { key: "panels", singular: "panel", schema: PanelDescriptorSchema },
+  {
+    key: "agentLifecycleHooks",
+    singular: "agentLifecycleHook",
+    schema: AgentLifecycleHookDescriptorSchema,
+  },
+  { key: "secretProviders", singular: "secretProvider", schema: SecretProviderDescriptorSchema },
+];
+
+const KNOWN_CONTRIBUTES_KEYS = new Set(CONTRIBUTION_TYPES.map((c) => c.key));
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export function validateManifest(input: ValidateManifestInput): ManifestValidationResult {
+  const occurredAt = input.now ?? Date.now();
+  const diagnostics: ExtensionDiagnostic[] = [];
+
+  if (!isPlainObject(input.rawMux)) {
+    diagnostics.push({
+      code: "manifest.invalid",
+      severity: "error",
+      message: "Manifest `mux` field must be an object.",
+      occurredAt,
+    });
+    return { ok: false, diagnostics };
+  }
+  const raw = input.rawMux;
+  const rawId = typeof raw.id === "string" ? raw.id : undefined;
+
+  // Reserved-prefix gate runs before any other identity/envelope diagnostic so
+  // the boundary holds even if envelope validation regresses (ADR-0005).
+  if (
+    input.rootKind !== "bundled" &&
+    rawId !== undefined &&
+    RESERVED_PREFIX_REGEX.test(rawId)
+  ) {
+    diagnostics.push({
+      code: "extension.identity.reserved",
+      severity: "error",
+      message: `Extension identity "${rawId}" uses the reserved mux/mux.* prefix; only bundled Extensions may claim it.`,
+      extensionId: rawId,
+      occurredAt,
+    });
+    return { ok: false, diagnostics };
+  }
+
+  if (raw.manifestVersion !== 1) {
+    diagnostics.push({
+      code: "manifest.version.unsupported",
+      severity: "error",
+      message: `Unsupported manifestVersion ${JSON.stringify(raw.manifestVersion)}; this host accepts manifestVersion 1.`,
+      extensionId: rawId,
+      occurredAt,
+    });
+    return { ok: false, diagnostics };
+  }
+
+  if (rawId === undefined || !ExtensionIdentityRegex.test(rawId)) {
+    diagnostics.push({
+      code: "extension.identity.invalid",
+      severity: "error",
+      message: `Extension identity ${JSON.stringify(rawId)} does not match the required dotted reverse-domain format.`,
+      occurredAt,
+    });
+    return { ok: false, diagnostics };
+  }
+
+  const contributes = raw.contributes;
+  if (!isPlainObject(contributes)) {
+    diagnostics.push({
+      code: "manifest.invalid",
+      severity: "error",
+      message: "Manifest `contributes` must be an object.",
+      extensionId: rawId,
+      occurredAt,
+    });
+    return { ok: false, diagnostics };
+  }
+
+  let hasUnknownContributesKey = false;
+  for (const key of Object.keys(contributes)) {
+    if (!KNOWN_CONTRIBUTES_KEYS.has(key)) {
+      hasUnknownContributesKey = true;
+      diagnostics.push({
+        code: "manifest.contributes.unknown_key",
+        severity: "error",
+        message: `Unknown top-level contributes key "${key}". The v1 contributes shape is closed; adding a new contribution type is a host-version change.`,
+        extensionId: rawId,
+        occurredAt,
+      });
+    }
+  }
+  if (hasUnknownContributesKey) {
+    return { ok: false, diagnostics };
+  }
+
+  for (const key of Object.keys(raw)) {
+    if (!KNOWN_TOP_LEVEL_FIELDS.has(key)) {
+      diagnostics.push({
+        code: "manifest.unknown_field",
+        severity: "info",
+        message: `Unknown optional manifest field "${key}" (value ignored).`,
+        extensionId: rawId,
+        occurredAt,
+      });
+    }
+  }
+
+  // A type's Inferred Registration Permission is materialized only when at
+  // least one descriptor of that type validates, so an all-invalid list does
+  // not get capability-grade authority via the inferred-perm path.
+  const inferredPerms: string[] = [];
+  for (const { key, singular, schema } of CONTRIBUTION_TYPES) {
+    const list: unknown = contributes[key];
+    if (!Array.isArray(list)) continue;
+    let validCount = 0;
+    for (let i = 0; i < list.length; i++) {
+      const item: unknown = list[i];
+      const parsed = schema.safeParse(item);
+      if (parsed.success) {
+        validCount++;
+        continue;
+      }
+      const contributionRef: ExtensionDiagnosticContributionRef = { type: key, index: i };
+      if (isPlainObject(item) && typeof item.id === "string") {
+        contributionRef.id = item.id;
+      }
+      diagnostics.push({
+        code: "contribution.invalid",
+        severity: "warn",
+        message: parsed.error.message,
+        extensionId: rawId,
+        contributionRef,
+        occurredAt,
+      });
+    }
+    if (validCount > 0) {
+      inferredPerms.push(`${singular}.register`);
+    }
+  }
+
+  const explicitRequested = Array.isArray(raw.requestedPermissions)
+    ? raw.requestedPermissions.filter((p): p is string => typeof p === "string")
+    : [];
+  const requestedPermissions = Array.from(new Set([...explicitRequested, ...inferredPerms]));
+
+  const manifest: ValidatedManifest = {
+    manifestVersion: 1,
+    id: rawId,
+    requestedPermissions,
+  };
+  if (typeof raw.displayName === "string") manifest.displayName = raw.displayName;
+  if (typeof raw.description === "string") manifest.description = raw.description;
+  if (typeof raw.publisher === "string") manifest.publisher = raw.publisher;
+  if (typeof raw.homepage === "string") manifest.homepage = raw.homepage;
+
+  return { ok: true, manifest, diagnostics };
+}

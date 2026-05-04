@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   AgentDescriptorSchema,
+  AgentLifecycleHookDescriptorSchema,
   CommandDescriptorSchema,
   CommandTargetIdSchema,
   ContributionIdSchema,
@@ -9,10 +10,15 @@ import {
   ExtensionManifestSchema,
   ExtensionManifestV1Schema,
   LayoutDescriptorSchema,
+  McpServerDescriptorSchema,
+  PanelDescriptorSchema,
   RelativeBodyPathSchema,
+  RuntimeDriverDescriptorSchema,
   RuntimePresetDescriptorSchema,
+  SecretProviderDescriptorSchema,
   SkillDescriptorSchema,
   ThemeDescriptorSchema,
+  ToolDescriptorSchema,
 } from "./extension";
 
 function manifest(overrides: Record<string, unknown> = {}): unknown {
@@ -386,5 +392,63 @@ describe("CommandDescriptorSchema", () => {
     expect(
       CommandDescriptorSchema.safeParse({ ...minimal, keybind: "cmd+k" }).success,
     ).toBe(true);
+  });
+});
+
+// Provisional Descriptors (US-003) — inspection-only contribution types.
+// Same descriptor-version envelope as available types: default-1, reject
+// unknown versions, passthrough for additive fields, descriptor-only
+// (no executable handler/view/runtime fields).
+const provisionalCases = [
+  ["RuntimeDriverDescriptorSchema", RuntimeDriverDescriptorSchema],
+  ["ToolDescriptorSchema", ToolDescriptorSchema],
+  ["McpServerDescriptorSchema", McpServerDescriptorSchema],
+  ["PanelDescriptorSchema", PanelDescriptorSchema],
+  ["AgentLifecycleHookDescriptorSchema", AgentLifecycleHookDescriptorSchema],
+  ["SecretProviderDescriptorSchema", SecretProviderDescriptorSchema],
+] as const;
+
+describe.each(provisionalCases)("%s (provisional descriptor)", (_name, schema) => {
+  const minimal = { id: "my-thing" } as const;
+
+  test("defaults missing descriptorVersion to 1", () => {
+    const result = schema.safeParse(minimal);
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect((result.data as { descriptorVersion: number }).descriptorVersion).toBe(1);
+    }
+  });
+
+  test("accepts explicit descriptorVersion 1 with optional inspection metadata", () => {
+    const result = schema.safeParse({
+      ...minimal,
+      descriptorVersion: 1,
+      displayName: "My Thing",
+      description: "Demo provisional descriptor",
+    });
+    expect(result.success).toBe(true);
+  });
+
+  test("rejects unknown descriptorVersion", () => {
+    for (const v of [0, 2, "1", null]) {
+      const result = schema.safeParse({ ...minimal, descriptorVersion: v });
+      expect(result.success).toBe(false);
+    }
+  });
+
+  test("rejects invalid id", () => {
+    expect(schema.safeParse({ id: "Bad ID" }).success).toBe(false);
+  });
+
+  test("requires id", () => {
+    expect(schema.safeParse({}).success).toBe(false);
+  });
+
+  test("tolerates additive optional fields at v1 (passthrough)", () => {
+    const result = schema.safeParse({
+      ...minimal,
+      futureField: { whatever: true },
+    });
+    expect(result.success).toBe(true);
   });
 });
