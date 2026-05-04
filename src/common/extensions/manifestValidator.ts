@@ -38,6 +38,18 @@ export interface ExtensionDiagnostic {
   occurredAt: number;
 }
 
+export interface ValidatedContribution {
+  type: string;
+  id: string;
+  // Position within the original `contributes[type]` array; useful for
+  // diagnostic refs and stable ordering in downstream consumers.
+  index: number;
+  // The post-preprocess validated descriptor. Shape depends on `type`; consumers
+  // that need typed access narrow via `type` and re-cast against the matching
+  // descriptor schema export.
+  descriptor: Record<string, unknown>;
+}
+
 export interface ValidatedManifest {
   manifestVersion: 1;
   id: string;
@@ -48,6 +60,10 @@ export interface ValidatedManifest {
   // Explicit operational permissions plus Inferred Registration Permissions
   // materialized from declared contributions (e.g., `skill.register`).
   requestedPermissions: string[];
+  // Validated contributions in declaration order, grouped per type. Only
+  // contributions whose descriptor schema accepted the input are included;
+  // invalid descriptors are reported in `diagnostics` and excluded here.
+  contributions: ValidatedContribution[];
 }
 
 export type ManifestValidationResult =
@@ -207,6 +223,7 @@ export function validateManifest(input: ValidateManifestInput): ManifestValidati
   // least one descriptor of that type validates, so an all-invalid list does
   // not get capability-grade authority via the inferred-perm path.
   const inferredPerms: string[] = [];
+  const validatedContributions: ValidatedContribution[] = [];
   for (const { key, singular, schema } of CONTRIBUTION_TYPES) {
     const list: unknown = contributes[key];
     if (!Array.isArray(list)) continue;
@@ -216,6 +233,14 @@ export function validateManifest(input: ValidateManifestInput): ManifestValidati
       const parsed = schema.safeParse(item);
       if (parsed.success) {
         validCount++;
+        validatedContributions.push({
+          type: key,
+          // Schema preprocess already injects descriptorVersion=1 when missing
+          // and the discriminated union guarantees `id` is a non-empty string.
+          id: (parsed.data as { id: string }).id,
+          index: i,
+          descriptor: parsed.data as Record<string, unknown>,
+        });
         continue;
       }
       const contributionRef: ExtensionDiagnosticContributionRef = { type: key, index: i };
@@ -245,6 +270,7 @@ export function validateManifest(input: ValidateManifestInput): ManifestValidati
     manifestVersion: 1,
     id: rawId,
     requestedPermissions,
+    contributions: validatedContributions,
   };
   if (typeof raw.displayName === "string") manifest.displayName = raw.displayName;
   if (typeof raw.description === "string") manifest.description = raw.description;
