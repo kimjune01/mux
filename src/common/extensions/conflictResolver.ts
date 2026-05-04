@@ -1,0 +1,143 @@
+import type { ExtensionDiagnostic, RootKind } from "./manifestValidator";
+
+export interface CandidateContribution {
+  type: string;
+  id: string;
+}
+
+export interface CandidateExtension {
+  extensionId: string;
+  rootKind: RootKind;
+  /** Bundled-only flag. A Core Extension's contributions cannot be shadowed. */
+  isCore?: boolean;
+  contributions: CandidateContribution[];
+}
+
+export interface AvailableContribution {
+  type: string;
+  id: string;
+  extensionId: string;
+  rootKind: RootKind;
+}
+
+export interface ResolveConflictsInput {
+  candidates: readonly CandidateExtension[];
+  /** Override the diagnostic timestamp for deterministic tests. */
+  now?: number;
+}
+
+export interface ResolveConflictsResult {
+  availableContributions: AvailableContribution[];
+  diagnostics: ExtensionDiagnostic[];
+}
+
+// Effective precedence: a Core (bundled + isCore) Extension always outranks
+// non-core roots — Core Extension contributions cannot be shadowed (PRD §323).
+// Non-core ordering is project-local > user-global > non-core bundled.
+function precedenceScore(c: CandidateExtension): number {
+  if (c.rootKind === "bundled" && c.isCore) return 4;
+  if (c.rootKind === "project-local") return 3;
+  if (c.rootKind === "user-global") return 2;
+  return 1;
+}
+
+function uniqueRootList(group: readonly CandidateExtension[]): string {
+  return Array.from(new Set(group.map((c) => c.rootKind))).join(", ");
+}
+
+export function resolveConflicts(input: ResolveConflictsInput): ResolveConflictsResult {
+  const occurredAt = input.now ?? Date.now();
+  const diagnostics: ExtensionDiagnostic[] = [];
+
+  const byExtensionId = new Map<string, CandidateExtension[]>();
+  for (const c of input.candidates) {
+    const list = byExtensionId.get(c.extensionId) ?? [];
+    list.push(c);
+    byExtensionId.set(c.extensionId, list);
+  }
+
+  // Survivors of the Extension Identity Conflict pass; their contributions
+  // proceed to contribution-level resolution. Losers' contributions are dropped.
+  const survivors: CandidateExtension[] = [];
+  for (const [extensionId, group] of byExtensionId) {
+    if (group.length === 1) {
+      survivors.push(group[0]);
+      continue;
+    }
+    const roots = uniqueRootList(group);
+    // One diagnostic per affected candidate so the per-card surfacing path can
+    // attach it to each conflicting Extension; the message names every involved
+    // root so the user can resolve without expanding cards.
+    for (const c of group) {
+      diagnostics.push({
+        code: "extension.identity.conflict",
+        severity: "error",
+        message: `Extension identity "${extensionId}" from ${c.rootKind} conflicts with claims from: ${roots}.`,
+        extensionId,
+        occurredAt,
+      });
+    }
+    // Highest precedence wins; a tie at the top drops every conflicting
+    // candidate so neither side silently shadows the other.
+    const top = Math.max(...group.map(precedenceScore));
+    const winners = group.filter((c) => precedenceScore(c) === top);
+    if (winners.length === 1) {
+      survivors.push(winners[0]);
+    }
+  }
+
+  // Contribution Identity scope is per-type, so `skills/foo` and `agents/foo`
+  // do not collide; the key embeds both. The "::" separator is unreachable
+  // by the kebab-case ContributionIdSchema so it cannot occur inside a real id.
+  interface Owned {
+    contribution: CandidateContribution;
+    owner: CandidateExtension;
+  }
+  const byContributionKey = new Map<string, Owned[]>();
+  for (const owner of survivors) {
+    for (const contribution of owner.contributions) {
+      const key = `${contribution.type}::${contribution.id}`;
+      const list = byContributionKey.get(key) ?? [];
+      list.push({ contribution, owner });
+      byContributionKey.set(key, list);
+    }
+  }
+
+  function toAvailable({ contribution, owner }: Owned): AvailableContribution {
+    return {
+      type: contribution.type,
+      id: contribution.id,
+      extensionId: owner.extensionId,
+      rootKind: owner.rootKind,
+    };
+  }
+
+  const availableContributions: AvailableContribution[] = [];
+  for (const group of byContributionKey.values()) {
+    if (group.length === 1) {
+      availableContributions.push(toAvailable(group[0]));
+      continue;
+    }
+    const { type, id } = group[0].contribution;
+    const claimants = group
+      .map((g) => `${g.owner.extensionId}@${g.owner.rootKind}`)
+      .join(", ");
+    for (const { owner } of group) {
+      diagnostics.push({
+        code: "contribution.identity.conflict",
+        severity: "warn",
+        message: `Contribution "${type}/${id}" claimed by multiple Extensions: ${claimants}.`,
+        extensionId: owner.extensionId,
+        contributionRef: { type, id },
+        occurredAt,
+      });
+    }
+    const top = Math.max(...group.map((g) => precedenceScore(g.owner)));
+    const winners = group.filter((g) => precedenceScore(g.owner) === top);
+    if (winners.length === 1) {
+      availableContributions.push(toAvailable(winners[0]));
+    }
+  }
+
+  return { availableContributions, diagnostics };
+}

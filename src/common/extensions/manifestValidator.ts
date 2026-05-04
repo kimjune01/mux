@@ -21,7 +21,10 @@ export type ExtensionDiagnosticSeverity = "error" | "warn" | "info";
 
 export interface ExtensionDiagnosticContributionRef {
   type: string;
-  index: number;
+  // The position of the contribution inside its owning manifest's
+  // `contributes[type]` array. Omitted when the diagnostic spans contributions
+  // from multiple manifests (e.g., cross-Extension contribution-id conflicts).
+  index?: number;
   id?: string;
 }
 
