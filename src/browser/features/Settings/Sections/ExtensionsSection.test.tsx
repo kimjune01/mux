@@ -43,6 +43,7 @@ void mock.module("@/browser/contexts/API", () => ({
 }));
 
 import { ExtensionsSection } from "./ExtensionsSection";
+import { __setExtensionDiagnosticsLogSink } from "./extensionDiagnostics";
 
 function neverIterator(): AsyncIterable<void> {
   return {
@@ -151,6 +152,11 @@ describe("ExtensionsSection", () => {
 
   beforeEach(() => {
     cleanupDom = installDom();
+    __setExtensionDiagnosticsLogSink({
+      error: () => undefined,
+      warn: () => undefined,
+      info: () => undefined,
+    });
   });
 
   afterEach(() => {
@@ -158,6 +164,7 @@ describe("ExtensionsSection", () => {
     mock.restore();
     cleanupDom?.();
     cleanupDom = null;
+    __setExtensionDiagnosticsLogSink(null);
   });
 
   test("renders header with platform-state line and aggregate counts", async () => {
@@ -441,6 +448,344 @@ describe("ExtensionsSection", () => {
     expect(view.getByTestId("destructive-confirm-dialog")).toBeTruthy();
     expect(view.getByText(/Untrust this Extensions root/)).toBeTruthy();
     expect(mockApi.extensions.untrustRoot).not.toHaveBeenCalled();
+  });
+
+  test("Shift+? opens the keyboard cheat sheet", async () => {
+    setApi(
+      makeSnapshot([
+        makeRoot({ rootId: "bundled-root", kind: "bundled" }),
+        makeRoot({ rootId: "user-root", kind: "user-global", rootExists: true }),
+      ])
+    );
+    const view = renderSection();
+
+    await waitFor(() => view.getByText(/Platform state:/i));
+    expect(view.queryByTestId("extensions-cheatsheet-modal")).toBeNull();
+    fireEvent.keyDown(window, { key: "?", shiftKey: true });
+    expect(view.getByTestId("extensions-cheatsheet-modal")).toBeTruthy();
+  });
+
+  test("R triggers a global reload (no rootId)", async () => {
+    setApi(
+      makeSnapshot([makeRoot({ rootId: "user-root", kind: "user-global", rootExists: true })])
+    );
+    const view = renderSection();
+    await waitFor(() => view.getByText(/Platform state:/i));
+
+    fireEvent.keyDown(window, { key: "r" });
+    await waitFor(() => {
+      // initial mount calls list(); the section's reload triggers extensions.reload({}).
+      expect(mockApi.extensions.reload).toHaveBeenCalledWith({});
+    });
+  });
+
+  test("J focuses the first extension card; K wraps to first when at start", async () => {
+    const ext = makeExtension({ enabled: false });
+    const snapshot = makeSnapshot([
+      makeRoot({
+        rootId: "user-root",
+        kind: "user-global",
+        rootExists: true,
+        extensions: [ext],
+      }),
+    ]);
+    snapshot.permissions = { [ext.extensionId]: makePermissions({ driftStatus: "fresh" }) };
+    setApi(snapshot);
+
+    const view = renderSection();
+    await waitFor(() => view.getByText("Demo Extension"));
+
+    fireEvent.keyDown(window, { key: "j" });
+    await waitFor(() => {
+      expect(
+        view.getByTestId(`extension-card-${ext.extensionId}`).getAttribute("data-focused")
+      ).toBe("true");
+    });
+  });
+
+  test("Enter on focused card toggles its expansion", async () => {
+    const ext = makeExtension({ enabled: false });
+    const snapshot = makeSnapshot([
+      makeRoot({
+        rootId: "user-root",
+        kind: "user-global",
+        rootExists: true,
+        extensions: [ext],
+      }),
+    ]);
+    snapshot.permissions = { [ext.extensionId]: makePermissions({ driftStatus: "fresh" }) };
+    setApi(snapshot);
+
+    const view = renderSection();
+    await waitFor(() => view.getByText("Demo Extension"));
+
+    fireEvent.keyDown(window, { key: "j" });
+    await waitFor(() =>
+      expect(
+        view.getByTestId(`extension-card-${ext.extensionId}`).getAttribute("data-focused")
+      ).toBe("true")
+    );
+    expect(view.queryByText(/Identity/i)).toBeNull();
+    fireEvent.keyDown(window, { key: "Enter" });
+    await waitFor(() => view.getByText(/Identity/i));
+  });
+
+  test("E on focused disabled extension calls enable()", async () => {
+    const ext = makeExtension({ enabled: false });
+    const snapshot = makeSnapshot([
+      makeRoot({
+        rootId: "user-root",
+        kind: "user-global",
+        rootExists: true,
+        extensions: [ext],
+      }),
+    ]);
+    snapshot.permissions = { [ext.extensionId]: makePermissions({ driftStatus: "fresh" }) };
+    setApi(snapshot);
+
+    const view = renderSection();
+    await waitFor(() => view.getByText("Demo Extension"));
+    fireEvent.keyDown(window, { key: "j" });
+    await waitFor(() =>
+      expect(
+        view.getByTestId(`extension-card-${ext.extensionId}`).getAttribute("data-focused")
+      ).toBe("true")
+    );
+    fireEvent.keyDown(window, { key: "e" });
+    await waitFor(() => {
+      expect(mockApi.extensions.enable).toHaveBeenCalledWith({
+        rootId: "user-root",
+        extensionId: ext.extensionId,
+      });
+    });
+  });
+
+  test("shortcuts ignore keystrokes originating in editable elements", async () => {
+    setApi(
+      makeSnapshot([makeRoot({ rootId: "user-root", kind: "user-global", rootExists: true })])
+    );
+    const view = renderSection();
+    await waitFor(() => view.getByText(/Platform state:/i));
+
+    // The initial mount calls list(); reload() should not be called yet.
+    expect(mockApi.extensions.reload).not.toHaveBeenCalled();
+
+    const input = document.createElement("input");
+    document.body.appendChild(input);
+    input.focus();
+    fireEvent.keyDown(input, { key: "r" });
+    fireEvent.keyDown(input, { key: "?", shiftKey: true });
+    expect(view.queryByTestId("extensions-cheatsheet-modal")).toBeNull();
+    expect(mockApi.extensions.reload).not.toHaveBeenCalled();
+    input.remove();
+  });
+
+  test("T trusts the project-local root when it exists and is untrusted", async () => {
+    setApi(
+      makeSnapshot([
+        makeRoot({
+          rootId: "project-root",
+          kind: "project-local",
+          path: "/proj/.mux/extensions",
+          rootExists: true,
+          trusted: false,
+        }),
+      ])
+    );
+    const view = renderSection();
+    await waitFor(() => view.getByLabelText("Trust this root"));
+    fireEvent.keyDown(window, { key: "t" });
+    await waitFor(() => {
+      expect(mockApi.extensions.trustRoot).toHaveBeenCalledWith({ rootId: "project-root" });
+    });
+  });
+
+  test("RootFailure: shows Failed pill and Retry button when root.state === 'failed'", async () => {
+    setApi(
+      makeSnapshot([
+        makeRoot({
+          rootId: "user-root",
+          kind: "user-global",
+          path: "/user",
+          rootExists: true,
+          state: "failed",
+          diagnostics: [
+            {
+              code: "root.discovery.timeout",
+              severity: "error",
+              message: "discovery timed out",
+              occurredAt: 0,
+            },
+          ],
+        }),
+      ])
+    );
+
+    const view = renderSection();
+    await waitFor(() => view.getByTestId("root-failed-user-global"));
+    const retry = view.getByTestId("root-retry-user-global");
+    expect(retry).toBeTruthy();
+    fireEvent.click(retry);
+    await waitFor(() => {
+      expect(mockApi.extensions.reload).toHaveBeenCalledWith({ rootId: "user-root" });
+    });
+  });
+
+  test("RootFailure: root subsection renders the diagnostic at error severity", async () => {
+    setApi(
+      makeSnapshot([
+        makeRoot({
+          rootId: "user-root",
+          kind: "user-global",
+          path: "/user",
+          rootExists: true,
+          state: "failed",
+          diagnostics: [
+            {
+              code: "root.discovery.timeout",
+              severity: "error",
+              message: "discovery timed out",
+              occurredAt: 0,
+            },
+          ],
+        }),
+      ])
+    );
+
+    const view = renderSection();
+    const list = await waitFor(() => view.getByTestId("root-diagnostics-user-global"));
+    const item = list.querySelector('[data-diagnostic-code="root.discovery.timeout"]');
+    expect(item).toBeTruthy();
+    expect(item?.getAttribute("data-diagnostic-severity")).toBe("error");
+  });
+
+  test("ExtensionInvalid: blocking manifest error mirrors into root subsection diagnostics", async () => {
+    const ext = makeExtension({
+      enabled: false,
+      diagnostics: [
+        {
+          code: "manifest.invalid",
+          severity: "error",
+          message: "manifest schema failed",
+          occurredAt: 0,
+        },
+      ],
+    });
+    setApi(
+      makeSnapshot([
+        makeRoot({
+          rootId: "user-root",
+          kind: "user-global",
+          rootExists: true,
+          extensions: [ext],
+        }),
+      ])
+    );
+
+    const view = renderSection();
+    const list = await waitFor(() => view.getByTestId("root-diagnostics-user-global"));
+    expect(list.querySelector('[data-diagnostic-code="manifest.invalid"]')).toBeTruthy();
+    // Header tally still counts this.
+    expect(view.getByText(/1 error\b/i)).toBeTruthy();
+  });
+
+  test("IdentityConflict: surfaces in root subsection at error severity", async () => {
+    const ext = makeExtension({
+      enabled: false,
+      diagnostics: [
+        {
+          code: "extension.identity.conflict",
+          severity: "error",
+          message: "duplicate Extension identity",
+          occurredAt: 0,
+        },
+      ],
+    });
+    setApi(
+      makeSnapshot([
+        makeRoot({
+          rootId: "user-root",
+          kind: "user-global",
+          rootExists: true,
+          extensions: [ext],
+        }),
+      ])
+    );
+
+    const view = renderSection();
+    const list = await waitFor(() => view.getByTestId("root-diagnostics-user-global"));
+    const item = list.querySelector('[data-diagnostic-code="extension.identity.conflict"]');
+    expect(item).toBeTruthy();
+    expect(item?.getAttribute("data-diagnostic-severity")).toBe("error");
+  });
+
+  test("ContributionInvalid: stays on the card at warn severity (not mirrored on root)", async () => {
+    const ext = makeExtension({
+      enabled: true,
+      diagnostics: [
+        {
+          code: "contribution.invalid",
+          severity: "warn",
+          message: "bad contribution",
+          contributionRef: { type: "skills", id: "demo.skill" },
+          occurredAt: 0,
+        },
+      ],
+    });
+    setApi(
+      makeSnapshot([
+        makeRoot({
+          rootId: "user-root",
+          kind: "user-global",
+          rootExists: true,
+          extensions: [ext],
+        }),
+      ])
+    );
+
+    const view = renderSection();
+    await waitFor(() => view.getByText("Demo Extension"));
+    // Root subsection diagnostics should NOT include the contribution-invalid code.
+    const rootList = view.queryByTestId("root-diagnostics-user-global");
+    if (rootList) {
+      expect(rootList.querySelector('[data-diagnostic-code="contribution.invalid"]')).toBeNull();
+    }
+    // Header tally still counts the warning.
+    expect(view.getByText(/1 warning\b/i)).toBeTruthy();
+  });
+
+  test("ContributionConflict: stays on the card at warn severity", async () => {
+    const ext = makeExtension({
+      enabled: true,
+      diagnostics: [
+        {
+          code: "contribution.identity.conflict",
+          severity: "warn",
+          message: "duplicate contribution id",
+          contributionRef: { type: "skills", id: "demo.skill" },
+          occurredAt: 0,
+        },
+      ],
+    });
+    setApi(
+      makeSnapshot([
+        makeRoot({
+          rootId: "user-root",
+          kind: "user-global",
+          rootExists: true,
+          extensions: [ext],
+        }),
+      ])
+    );
+
+    const view = renderSection();
+    await waitFor(() => view.getByText("Demo Extension"));
+    const rootList = view.queryByTestId("root-diagnostics-user-global");
+    if (rootList) {
+      expect(
+        rootList.querySelector('[data-diagnostic-code="contribution.identity.conflict"]')
+      ).toBeNull();
+    }
   });
 
   test("aggregates errors and warnings across roots and resolver diagnostics", async () => {

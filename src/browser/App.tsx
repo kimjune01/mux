@@ -41,6 +41,7 @@ import {
   LEFT_SIDEBAR_MIN_WIDTH_PX,
 } from "@/constants/layout";
 import { buildCoreSources, type BuildSourcesParams } from "./utils/commands/sources";
+import { useExtensionsPaletteSource } from "./hooks/useExtensionsPaletteSource";
 
 import { THINKING_LEVELS, type ThinkingLevel } from "@/common/types/thinking";
 import { CUSTOM_EVENTS } from "@/common/constants/events";
@@ -780,6 +781,8 @@ function AppInner() {
     });
     return unregister;
   }, [registerSource, workspaceStore]);
+
+  useExtensionsPaletteSource(openSettings);
 
   // Handle keyboard shortcuts
   useEffect(() => {

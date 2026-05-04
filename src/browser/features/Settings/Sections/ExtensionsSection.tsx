@@ -1,13 +1,16 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   ChevronDown,
   ChevronRight,
   Copy,
   FolderOpen,
+  Info,
+  Keyboard,
   Loader2,
   Plus,
   RefreshCw,
+  RotateCw,
   ShieldAlert,
   ShieldCheck,
   ShieldOff,
@@ -19,10 +22,19 @@ import { Button } from "@/browser/components/Button/Button";
 import { useAPI } from "@/browser/contexts/API";
 import { useCopyToClipboard } from "@/browser/hooks/useCopyToClipboard";
 import { isDesktopMode } from "@/browser/hooks/useDesktopTitlebar";
+import { stopKeyboardPropagation } from "@/browser/utils/events";
+import {
+  formatKeybind,
+  isEditableElement,
+  KEYBINDS,
+  matchesKeybind,
+} from "@/browser/utils/ui/keybinds";
 import type * as extensionRegistrySchemas from "@/common/orpc/schemas/extensionRegistry";
 import { ConsentShortcutModal } from "./ConsentShortcutModal";
 import { DestructiveConfirmDialog } from "./DestructiveConfirmDialog";
 import { ExtensionCard, StaleRecordCard } from "./ExtensionCard";
+import { ExtensionsCheatSheetModal } from "./ExtensionsCheatSheetModal";
+import { logSnapshotDiagnostics, rootSubsectionDiagnostics } from "./extensionDiagnostics";
 
 type RegistrySnapshot = z.infer<typeof extensionRegistrySchemas.RegistrySnapshotSchema>;
 type RootDiscoveryResult = z.infer<typeof extensionRegistrySchemas.RootDiscoveryResultSchema>;
@@ -109,6 +121,7 @@ interface RootSubsectionProps extends ExtensionActionHandlers {
   isInitializing: boolean;
   permissions: Record<string, CalculatePermissionsResult | undefined>;
   expandedExtensionId: string | null;
+  focusedExtensionId: string | null;
   onReloadRoot: (rootId?: string) => void;
   onInitializeUserRoot: () => void;
   onTrustRoot: (rootId: string) => void;
@@ -121,6 +134,7 @@ const RootSubsection: React.FC<RootSubsectionProps> = ({
   isInitializing,
   permissions,
   expandedExtensionId,
+  focusedExtensionId,
   onReloadRoot,
   onInitializeUserRoot,
   onTrustRoot,
@@ -160,8 +174,29 @@ const RootSubsection: React.FC<RootSubsectionProps> = ({
           <span className="text-muted text-xs font-normal">
             ({extensions.length} {extensions.length === 1 ? "extension" : "extensions"})
           </span>
+          {root?.state === "failed" && (
+            <span
+              className="bg-error/15 text-error border-error/40 ml-1 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium tracking-wide uppercase"
+              data-testid={`root-failed-${kind}`}
+            >
+              <XCircle className="h-3 w-3" />
+              Failed
+            </span>
+          )}
         </button>
         <div className="flex items-center gap-2">
+          {root?.state === "failed" && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => onReloadRoot(root.rootId)}
+              aria-label={`Retry ${kind} discovery`}
+              data-testid={`root-retry-${kind}`}
+            >
+              <RotateCw className="h-3.5 w-3.5" />
+              Retry
+            </Button>
+          )}
           {root && rootUntrusted && (
             <Button
               variant="outline"
@@ -191,6 +226,8 @@ const RootSubsection: React.FC<RootSubsectionProps> = ({
         <div id={`extensions-root-${kind}`} className="space-y-2 px-3 py-3">
           {root?.path && <p className="text-muted font-mono text-xs break-all">{root.path}</p>}
 
+          <RootDiagnostics root={root} kind={kind} />
+
           <RootEmptyState
             kind={kind}
             root={root}
@@ -213,6 +250,7 @@ const RootSubsection: React.FC<RootSubsectionProps> = ({
                   permissions={permissions[ext.extensionId] ?? null}
                   inspectionOnly={inspectionOnly}
                   forceExpanded={expandedExtensionId === ext.extensionId}
+                  focused={focusedExtensionId === ext.extensionId}
                   onReload={onReload}
                   onEnable={onEnable}
                   onDisable={onDisable}
@@ -226,6 +264,67 @@ const RootSubsection: React.FC<RootSubsectionProps> = ({
         </div>
       )}
     </div>
+  );
+};
+
+interface RootDiagnosticsProps {
+  root: RootDiscoveryResult | null;
+  kind: RootKind;
+}
+
+const SEVERITY_ICON = {
+  error: XCircle,
+  warn: AlertTriangle,
+  info: Info,
+} as const;
+
+const SEVERITY_COLOR = {
+  error: "text-error",
+  warn: "text-warning",
+  info: "text-muted",
+} as const;
+
+const RootDiagnostics: React.FC<RootDiagnosticsProps> = ({ root, kind }) => {
+  if (!root) return null;
+  // Mirror extension-level error / conflict / root-level diagnostics so the
+  // root subsection can summarize blocking issues without forcing the user to
+  // expand every card. Unclassified codes still flow through their snapshot
+  // surface (root.diagnostics already prints; cards already print their own).
+  const items = rootSubsectionDiagnostics(root);
+  if (items.length === 0) return null;
+
+  return (
+    <ul
+      className="space-y-1.5"
+      data-testid={`root-diagnostics-${kind}`}
+      aria-label={`${kind} root diagnostics`}
+    >
+      {items.map((d, idx) => {
+        const Icon = SEVERITY_ICON[d.severity];
+        return (
+          <li
+            key={`${d.code}:${idx}`}
+            className="flex items-start gap-2 text-xs"
+            data-diagnostic-code={d.code}
+            data-diagnostic-severity={d.severity}
+          >
+            <Icon className={`mt-0.5 h-3 w-3 shrink-0 ${SEVERITY_COLOR[d.severity]}`} />
+            <div className="min-w-0">
+              <div className="text-foreground break-words">
+                <span className="font-mono text-[11px]">{d.code}</span>
+                {d.extensionId && (
+                  <span className="text-muted ml-2 font-mono text-[11px]">{d.extensionId}</span>
+                )}
+              </div>
+              <div className="text-muted mt-0.5 break-words">{d.message}</div>
+              {d.suggestedAction && (
+                <div className="text-muted mt-0.5 break-words italic">{d.suggestedAction}</div>
+              )}
+            </div>
+          </li>
+        );
+      })}
+    </ul>
   );
 };
 
@@ -355,6 +454,9 @@ export const ExtensionsSection: React.FC = () => {
   // individually" in the Consent Shortcut Modal. Cleared when the section
   // refreshes (e.g., next snapshot).
   const [expandedExtensionId, setExpandedExtensionId] = useState<string | null>(null);
+  const [focusedExtensionId, setFocusedExtensionId] = useState<string | null>(null);
+  const [cheatSheetOpen, setCheatSheetOpen] = useState(false);
+  const sectionRef = useRef<HTMLDivElement | null>(null);
 
   const refresh = useCallback(async () => {
     if (!api) return;
@@ -365,6 +467,18 @@ export const ExtensionsSection: React.FC = () => {
       setActionError(err instanceof Error ? err.message : "Failed to load extensions");
     }
   }, [api]);
+
+  // Each snapshot replacement triggers a one-shot pass that emits structured
+  // log entries for every matrix-relevant diagnostic and derived state. We key
+  // on `generatedAt` so a re-render with the same snapshot does not duplicate
+  // log lines, and so previous-snapshot diagnostics never leak across.
+  const lastLoggedRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!snapshot) return;
+    if (lastLoggedRef.current === snapshot.generatedAt) return;
+    lastLoggedRef.current = snapshot.generatedAt;
+    logSnapshotDiagnostics(snapshot);
+  }, [snapshot]);
 
   useEffect(() => {
     if (!api) return;
@@ -603,8 +717,141 @@ export const ExtensionsSection: React.FC = () => {
   const platformState = describePlatformState(snapshot);
   const driftPending = useMemo(() => hasPendingPermissionDrift(snapshot), [snapshot]);
 
+  const orderedExtensions = useMemo(() => {
+    if (!snapshot) return [] as readonly DiscoveredExtension[];
+    const out: DiscoveredExtension[] = [];
+    for (const kind of ROOT_DISPLAY_ORDER) {
+      const root = snapshot.roots.find((r) => r.kind === kind);
+      if (!root) continue;
+      for (const ext of root.extensions) out.push(ext);
+    }
+    return out;
+  }, [snapshot]);
+
   const userGlobalRoot = findRoot(snapshot, "user-global");
   const userRootMissing = userGlobalRoot != null && !userGlobalRoot.rootExists;
+
+  const projectLocalRoot = findRoot(snapshot, "project-local");
+
+  const handleTrustProjectLocal = useCallback(() => {
+    if (!projectLocalRoot || !projectLocalRoot.rootExists || projectLocalRoot.trusted) return;
+    void handleTrustRoot(projectLocalRoot.rootId);
+  }, [projectLocalRoot, handleTrustRoot]);
+
+  // Section-local keyboard shortcuts. Listener runs only while this component
+  // is mounted (i.e., the user is on the Extensions settings tab); editable
+  // elements bypass shortcuts so typing in any input still works.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
+      if (isEditableElement(e.target)) return;
+
+      if (matchesKeybind(e, KEYBINDS.EXTENSIONS_CHEATSHEET)) {
+        e.preventDefault();
+        stopKeyboardPropagation(e);
+        setCheatSheetOpen((prev) => !prev);
+        return;
+      }
+
+      // Cheat sheet swallows all other shortcuts so users can dismiss it
+      // before issuing the next command without surprises.
+      if (cheatSheetOpen) return;
+
+      if (matchesKeybind(e, KEYBINDS.EXTENSIONS_RELOAD)) {
+        e.preventDefault();
+        stopKeyboardPropagation(e);
+        void handleReload();
+        return;
+      }
+      if (matchesKeybind(e, KEYBINDS.EXTENSIONS_TRUST_ROOT)) {
+        e.preventDefault();
+        stopKeyboardPropagation(e);
+        handleTrustProjectLocal();
+        return;
+      }
+      if (orderedExtensions.length === 0) return;
+
+      if (matchesKeybind(e, KEYBINDS.EXTENSIONS_NAVIGATE_NEXT)) {
+        e.preventDefault();
+        stopKeyboardPropagation(e);
+        const idx = orderedExtensions.findIndex((ext) => ext.extensionId === focusedExtensionId);
+        const next = orderedExtensions[Math.min(idx + 1, orderedExtensions.length - 1)] ??
+          orderedExtensions[0];
+        if (next) setFocusedExtensionId(next.extensionId);
+        return;
+      }
+      if (matchesKeybind(e, KEYBINDS.EXTENSIONS_NAVIGATE_PREV)) {
+        e.preventDefault();
+        stopKeyboardPropagation(e);
+        const idx = orderedExtensions.findIndex((ext) => ext.extensionId === focusedExtensionId);
+        const prev = orderedExtensions[Math.max(idx - 1, 0)] ?? orderedExtensions[0];
+        if (prev) setFocusedExtensionId(prev.extensionId);
+        return;
+      }
+      if (!focusedExtensionId) return;
+      const focused = orderedExtensions.find((ext) => ext.extensionId === focusedExtensionId);
+      if (!focused) return;
+
+      if (
+        matchesKeybind(e, KEYBINDS.EXTENSIONS_EXPAND_ENTER) ||
+        matchesKeybind(e, KEYBINDS.EXTENSIONS_EXPAND_SPACE)
+      ) {
+        e.preventDefault();
+        stopKeyboardPropagation(e);
+        setExpandedExtensionId((current) =>
+          current === focused.extensionId ? null : focused.extensionId
+        );
+        return;
+      }
+      if (matchesKeybind(e, KEYBINDS.EXTENSIONS_TOGGLE_ENABLE)) {
+        e.preventDefault();
+        stopKeyboardPropagation(e);
+        if (focused.enabled) handleRequestDisable(focused.rootId, focused.extensionId);
+        else handleEnableExtension(focused.rootId, focused.extensionId);
+        return;
+      }
+      if (matchesKeybind(e, KEYBINDS.EXTENSIONS_GRANT)) {
+        e.preventDefault();
+        stopKeyboardPropagation(e);
+        handleQuickSetup(focused.rootId, focused.extensionId);
+        return;
+      }
+      if (matchesKeybind(e, KEYBINDS.EXTENSIONS_DIAGNOSTICS)) {
+        e.preventDefault();
+        stopKeyboardPropagation(e);
+        // Force-expand so the diagnostics block is visible, then scroll the
+        // focused card into view. Section uses `expandedExtensionId` as the
+        // single force-expand slot so other expansions stay user-driven.
+        setExpandedExtensionId(focused.extensionId);
+        const el = sectionRef.current?.querySelector(
+          `[data-testid="extension-card-${focused.extensionId}"]`
+        );
+        el?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        return;
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [
+    cheatSheetOpen,
+    focusedExtensionId,
+    handleEnableExtension,
+    handleQuickSetup,
+    handleReload,
+    handleRequestDisable,
+    handleTrustProjectLocal,
+    orderedExtensions,
+  ]);
+
+  // Auto-scroll the newly focused card into view (J/K navigation).
+  useEffect(() => {
+    if (!focusedExtensionId) return;
+    const el = sectionRef.current?.querySelector(
+      `[data-testid="extension-card-${focusedExtensionId}"]`
+    );
+    el?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, [focusedExtensionId]);
 
   // Resolve the root path the action row's "Show / Copy" button targets.
   // Prefer user-global; fall back to bundled then project-local.
@@ -615,10 +862,24 @@ export const ExtensionsSection: React.FC = () => {
     "";
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6" ref={sectionRef}>
       {/* Header: platform-state line + aggregate counts (errors + warnings only). */}
       <div className="space-y-2">
-        <h2 className="text-foreground text-base font-semibold">Extensions</h2>
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-foreground text-base font-semibold">Extensions</h2>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="mobile-hide-shortcut-hints"
+            onClick={() => setCheatSheetOpen(true)}
+            aria-label="Show extensions cheat sheet"
+          >
+            <Keyboard className="h-3.5 w-3.5" />
+            <span className="text-muted text-xs">
+              {formatKeybind(KEYBINDS.EXTENSIONS_CHEATSHEET)}
+            </span>
+          </Button>
+        </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
           <span className="text-muted">
             Platform state: <span className="text-foreground">{platformState}</span>
@@ -723,6 +984,7 @@ export const ExtensionsSection: React.FC = () => {
             isInitializing={isInitializing}
             permissions={snapshot?.permissions ?? {}}
             expandedExtensionId={expandedExtensionId}
+            focusedExtensionId={focusedExtensionId}
             onReloadRoot={(rootId) => void handleReload(rootId)}
             onInitializeUserRoot={() => void handleInitializeUserRoot()}
             onTrustRoot={(rootId) => void handleTrustRoot(rootId)}
@@ -775,6 +1037,11 @@ export const ExtensionsSection: React.FC = () => {
           onClose={() => setDestructiveAction(null)}
         />
       )}
+
+      <ExtensionsCheatSheetModal
+        isOpen={cheatSheetOpen}
+        onClose={() => setCheatSheetOpen(false)}
+      />
     </div>
   );
 };

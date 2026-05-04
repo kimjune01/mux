@@ -453,6 +453,12 @@ export interface ExtensionCardProps {
    * "Review individually" inside the Consent Shortcut Modal.
    */
   forceExpanded?: boolean;
+  /**
+   * When true, the card carries a visible focus ring used by section-local
+   * J/K navigation. The section is the source of truth for which card is
+   * focused; the card itself only renders the indicator.
+   */
+  focused?: boolean;
   onReload: (rootId: string, extensionId: string) => void;
   onEnable: (rootId: string, extensionId: string) => void;
   onDisable: (rootId: string, extensionId: string) => void;
@@ -471,6 +477,7 @@ export const ExtensionCard: React.FC<ExtensionCardProps> = ({
   permissions,
   inspectionOnly,
   forceExpanded,
+  focused,
   onReload,
   onEnable,
   onDisable,
@@ -543,8 +550,11 @@ export const ExtensionCard: React.FC<ExtensionCardProps> = ({
 
   return (
     <div
-      className="border-border-medium bg-background-secondary overflow-hidden rounded-md border"
+      className={`border-border-medium bg-background-secondary overflow-hidden rounded-md border ${
+        focused ? "ring-accent ring-2 ring-offset-1" : ""
+      }`}
       data-testid={`extension-card-${extension.extensionId}`}
+      data-focused={focused ? "true" : undefined}
     >
       <button
         type="button"
