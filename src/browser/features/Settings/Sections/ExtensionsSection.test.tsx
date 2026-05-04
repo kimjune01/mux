@@ -1,6 +1,6 @@
 import "../../../../../tests/ui/dom";
 
-import { cleanup, render, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 
 import { ThemeProvider } from "@/browser/contexts/ThemeContext";
@@ -10,6 +10,10 @@ import type * as extensionRegistrySchemas from "@/common/orpc/schemas/extensionR
 
 type RegistrySnapshot = z.infer<typeof extensionRegistrySchemas.RegistrySnapshotSchema>;
 type RootDiscoveryResult = z.infer<typeof extensionRegistrySchemas.RootDiscoveryResultSchema>;
+type DiscoveredExtension = z.infer<typeof extensionRegistrySchemas.DiscoveredExtensionSchema>;
+type CalculatePermissionsResult = z.infer<
+  typeof extensionRegistrySchemas.CalculatePermissionsResultSchema
+>;
 
 interface MockAPIClient {
   extensions: {
@@ -17,6 +21,12 @@ interface MockAPIClient {
     onChanged: (input: undefined, opts: { signal: AbortSignal }) => AsyncIterable<void>;
     reload: (input: { rootId?: string }) => Promise<void>;
     trustRoot: (input: { rootId: string }) => Promise<void>;
+    untrustRoot: (input: { rootId: string }) => Promise<void>;
+    enable: (input: { rootId: string; extensionId: string }) => Promise<void>;
+    disable: (input: { rootId: string; extensionId: string }) => Promise<void>;
+    grant: (input: { rootId: string; extensionId: string; grant: unknown }) => Promise<void>;
+    revoke: (input: { rootId: string; extensionId: string }) => Promise<void>;
+    forgetStale: (input: { rootId: string; extensionId: string }) => Promise<void>;
   };
 }
 
@@ -70,6 +80,47 @@ function makeSnapshot(roots: RootDiscoveryResult[]): RegistrySnapshot {
   };
 }
 
+function makeExtension(overrides: Partial<DiscoveredExtension> = {}): DiscoveredExtension {
+  return {
+    extensionId: "vendor.demo",
+    rootId: "user-root",
+    rootKind: "user-global",
+    isCore: false,
+    packagePath: "/p",
+    packageName: "demo-extension",
+    packageVersion: "1.0.0",
+    manifest: {
+      manifestVersion: 1,
+      id: "vendor.demo",
+      displayName: "Demo Extension",
+      description: undefined,
+      publisher: undefined,
+      homepage: undefined,
+      requestedPermissions: ["secrets.read"],
+      contributions: [{ type: "skills", id: "demo.skill", index: 0, descriptor: {} }],
+    },
+    contributions: [],
+    diagnostics: [],
+    enabled: false,
+    granted: false,
+    activated: false,
+    ...overrides,
+  };
+}
+
+function makePermissions(
+  overrides: Partial<CalculatePermissionsResult> = {}
+): CalculatePermissionsResult {
+  return {
+    effectivePermissions: [],
+    pendingNew: [],
+    contributions: [],
+    driftStatus: "fresh",
+    isStale: false,
+    ...overrides,
+  };
+}
+
 function setApi(snapshot: RegistrySnapshot | null) {
   mockApi = {
     extensions: {
@@ -77,6 +128,12 @@ function setApi(snapshot: RegistrySnapshot | null) {
       onChanged: mock((_input, _opts) => neverIterator()),
       reload: mock(() => Promise.resolve()),
       trustRoot: mock(() => Promise.resolve()),
+      untrustRoot: mock(() => Promise.resolve()),
+      enable: mock(() => Promise.resolve()),
+      disable: mock(() => Promise.resolve()),
+      grant: mock(() => Promise.resolve()),
+      revoke: mock(() => Promise.resolve()),
+      forgetStale: mock(() => Promise.resolve()),
     },
   };
 }
@@ -257,6 +314,135 @@ describe("ExtensionsSection", () => {
     }
   });
 
+  test("Quick Setup opens Consent Shortcut Modal with extension summary", async () => {
+    const ext = makeExtension({ enabled: false });
+    const snapshot = makeSnapshot([
+      makeRoot({
+        rootId: "user-root",
+        kind: "user-global",
+        rootExists: true,
+        extensions: [ext],
+      }),
+    ]);
+    snapshot.permissions = { [ext.extensionId]: makePermissions({ driftStatus: "fresh" }) };
+    setApi(snapshot);
+
+    const view = renderSection();
+
+    const collapseToggle = await waitFor(() => view.getByText("Demo Extension").closest("button"));
+    fireEvent.click(collapseToggle!);
+
+    fireEvent.click(view.getByLabelText("Quick setup with consent shortcut"));
+
+    expect(view.getByTestId("consent-shortcut-modal")).toBeTruthy();
+    expect(view.getByText(/Set up Demo Extension/)).toBeTruthy();
+    // The card uses a user-global root → the modal must NOT mention trust root.
+    expect(view.queryByText(/Trust the project-local/i)).toBeNull();
+  });
+
+  test("Review individually closes modal and forces card expansion", async () => {
+    const ext = makeExtension();
+    const snapshot = makeSnapshot([
+      makeRoot({
+        rootId: "user-root",
+        kind: "user-global",
+        rootExists: true,
+        extensions: [ext],
+      }),
+    ]);
+    snapshot.permissions = { [ext.extensionId]: makePermissions({ driftStatus: "fresh" }) };
+    setApi(snapshot);
+
+    const view = renderSection();
+
+    const collapseToggle = await waitFor(() => view.getByText("Demo Extension").closest("button"));
+    fireEvent.click(collapseToggle!);
+    fireEvent.click(view.getByLabelText("Quick setup with consent shortcut"));
+    expect(view.getByTestId("consent-shortcut-modal")).toBeTruthy();
+
+    fireEvent.click(view.getByTestId("consent-shortcut-review-individually"));
+    expect(view.queryByTestId("consent-shortcut-modal")).toBeNull();
+    // Granular flow: per-card Grant button is now visible (card stays expanded).
+    expect(view.getByLabelText("Grant permissions")).toBeTruthy();
+  });
+
+  test("drift surfaces as Pending re-grant pill without opening any modal", async () => {
+    const ext = makeExtension({ enabled: true });
+    const snapshot = makeSnapshot([
+      makeRoot({
+        rootId: "user-root",
+        kind: "user-global",
+        rootExists: true,
+        extensions: [ext],
+      }),
+    ]);
+    snapshot.permissions = {
+      [ext.extensionId]: makePermissions({
+        driftStatus: "permissions-changed",
+        effectivePermissions: ["secrets.read"],
+      }),
+    };
+    setApi(snapshot);
+
+    const view = renderSection();
+
+    await waitFor(() => view.getByText("Demo Extension"));
+    expect(view.getByLabelText(/Status: Pending re-grant/)).toBeTruthy();
+    // No Consent Shortcut Modal appears just because of drift.
+    expect(view.queryByTestId("consent-shortcut-modal")).toBeNull();
+  });
+
+  test("Disable button opens destructive confirm dialog (does not directly disable)", async () => {
+    const ext = makeExtension({ enabled: true });
+    const snapshot = makeSnapshot([
+      makeRoot({
+        rootId: "user-root",
+        kind: "user-global",
+        rootExists: true,
+        extensions: [ext],
+      }),
+    ]);
+    snapshot.permissions = { [ext.extensionId]: makePermissions({ driftStatus: null }) };
+    setApi(snapshot);
+
+    const view = renderSection();
+
+    const collapseToggle = await waitFor(() => view.getByText("Demo Extension").closest("button"));
+    fireEvent.click(collapseToggle!);
+    fireEvent.click(view.getByLabelText("Disable extension"));
+    expect(view.getByTestId("destructive-confirm-dialog")).toBeTruthy();
+    expect(view.getByText(/Disable Demo Extension/i)).toBeTruthy();
+    // Disable IPC must NOT have been called yet — confirmation gates it.
+    expect(mockApi.extensions.disable).not.toHaveBeenCalled();
+  });
+
+  test("project-local trusted: shows Untrust this root header button and confirms before untrusting", async () => {
+    setApi(
+      makeSnapshot([
+        makeRoot({ rootId: "bundled-root", kind: "bundled" }),
+        makeRoot({
+          rootId: "user-root",
+          kind: "user-global",
+          rootExists: true,
+        }),
+        makeRoot({
+          rootId: "project-root",
+          kind: "project-local",
+          path: "/proj/.mux/extensions",
+          rootExists: true,
+          trusted: true,
+        }),
+      ])
+    );
+
+    const view = renderSection();
+    await waitFor(() => view.getByLabelText("Untrust this root"));
+    fireEvent.click(view.getByLabelText("Untrust this root"));
+    expect(view.getByTestId("destructive-confirm-dialog")).toBeTruthy();
+    expect(view.getByText(/Untrust this Extensions root/)).toBeTruthy();
+    expect(mockApi.extensions.untrustRoot).not.toHaveBeenCalled();
+  });
+
   test("aggregates errors and warnings across roots and resolver diagnostics", async () => {
     const snapshot = makeSnapshot([
       makeRoot({
@@ -305,9 +491,7 @@ describe("ExtensionsSection", () => {
         ],
       }),
     ]);
-    snapshot.resolverDiagnostics = [
-      { code: "z", severity: "info", message: "fyi", occurredAt: 0 },
-    ];
+    snapshot.resolverDiagnostics = [{ code: "z", severity: "info", message: "fyi", occurredAt: 0 }];
     setApi(snapshot);
 
     const view = renderSection();

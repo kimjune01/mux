@@ -53,10 +53,7 @@ const STATUS_LABEL: Record<ExtensionStatus, string> = {
   disabled: "Disabled",
 };
 
-const CONFLICT_CODES = new Set([
-  "extension.identity.conflict",
-  "contribution.identity.conflict",
-]);
+const CONFLICT_CODES = new Set(["extension.identity.conflict", "contribution.identity.conflict"]);
 
 const BLOCKING_CODES = new Set([
   "manifest.invalid",
@@ -77,9 +74,7 @@ function hasConflict(extension: DiscoveredExtension): boolean {
 }
 
 function hasBlockingError(extension: DiscoveredExtension): boolean {
-  return extension.diagnostics.some(
-    (d) => d.severity === "error" && BLOCKING_CODES.has(d.code),
-  );
+  return extension.diagnostics.some((d) => d.severity === "error" && BLOCKING_CODES.has(d.code));
 }
 
 function hasDrift(permissions: CalculatePermissionsResult | null): boolean {
@@ -142,7 +137,10 @@ interface DiagnosticListProps {
   diagnostics: readonly ExtensionDiagnostic[];
 }
 
-const SEVERITY_ICON: Record<ExtensionDiagnostic["severity"], React.ComponentType<{ className?: string }>> = {
+const SEVERITY_ICON: Record<
+  ExtensionDiagnostic["severity"],
+  React.ComponentType<{ className?: string }>
+> = {
   error: XCircle,
   warn: AlertTriangle,
   info: Info,
@@ -199,7 +197,7 @@ const ContributionsTable: React.FC<ContributionsTableProps> = ({ extension, avai
   const conflictRefs = new Set(
     extension.diagnostics
       .filter((d) => d.code === "contribution.identity.conflict" && d.contributionRef)
-      .map((d) => `${d.contributionRef!.type}/${d.contributionRef!.id ?? ""}`),
+      .map((d) => `${d.contributionRef!.type}/${d.contributionRef!.id ?? ""}`)
   );
   return (
     <div className="border-border-light overflow-hidden rounded-md border">
@@ -225,13 +223,7 @@ const ContributionsTable: React.FC<ContributionsTableProps> = ({ extension, avai
                 <td className="px-2 py-1.5 font-mono">{c.type}</td>
                 <td className="px-2 py-1.5 font-mono">{c.id}</td>
                 <td className="px-2 py-1.5">
-                  <span
-                    className={
-                      isAvailableType
-                        ? "text-foreground"
-                        : "text-muted italic"
-                    }
-                  >
+                  <span className={isAvailableType ? "text-foreground" : "text-muted italic"}>
                     {supportLevel}
                   </span>
                 </td>
@@ -300,7 +292,7 @@ type OperationalState = "granted" | "pending-new" | "revoked";
 
 function operationalStateFor(
   perm: string,
-  permissions: CalculatePermissionsResult | null,
+  permissions: CalculatePermissionsResult | null
 ): OperationalState {
   if (!permissions) return "pending-new";
   if (permissions.effectivePermissions.includes(perm)) return "granted";
@@ -322,10 +314,7 @@ const PERM_STATE_CLASS: Record<OperationalState, string> = {
 
 const PermissionsBlock: React.FC<PermissionsBlockProps> = ({ extension, permissions }) => {
   const [inferredOpen, setInferredOpen] = useState(false);
-  const { inferred, operational } = useMemo(
-    () => partitionPermissions(extension),
-    [extension],
-  );
+  const { inferred, operational } = useMemo(() => partitionPermissions(extension), [extension]);
 
   return (
     <div className="space-y-3">
@@ -458,31 +447,49 @@ export interface ExtensionCardProps {
   extension: DiscoveredExtension;
   permissions: CalculatePermissionsResult | null;
   inspectionOnly: boolean;
+  /**
+   * When true, the card is force-expanded regardless of the user's local
+   * toggle. The section uses this to auto-open a card after the user clicks
+   * "Review individually" inside the Consent Shortcut Modal.
+   */
+  forceExpanded?: boolean;
   onReload: (rootId: string, extensionId: string) => void;
   onEnable: (rootId: string, extensionId: string) => void;
   onDisable: (rootId: string, extensionId: string) => void;
   onGrant: (rootId: string, extensionId: string, grant: GrantRecord) => void;
   onRevoke: (rootId: string, extensionId: string) => void;
+  /**
+   * Opens the Consent Shortcut flow for this extension. Provided by the
+   * section so trust + enable + grant can run as one transaction. Optional so
+   * existing callers (and tests) can omit it.
+   */
+  onQuickSetup?: (rootId: string, extensionId: string) => void;
 }
 
 export const ExtensionCard: React.FC<ExtensionCardProps> = ({
   extension,
   permissions,
   inspectionOnly,
+  forceExpanded,
   onReload,
   onEnable,
   onDisable,
   onGrant,
   onRevoke,
+  onQuickSetup,
 }) => {
-  const [expanded, setExpanded] = useState(false);
+  const [localExpanded, setLocalExpanded] = useState(false);
+  const expanded = localExpanded || forceExpanded === true;
+  const setExpanded = (value: boolean | ((v: boolean) => boolean)) => {
+    setLocalExpanded(value);
+  };
   const [busy, setBusy] = useState(false);
   const desktop = isDesktopMode();
   const { copied: pathCopied, copyToClipboard } = useCopyToClipboard();
 
   const status = useMemo(
     () => computeExtensionStatus({ extension, permissions, inspectionOnly }),
-    [extension, permissions, inspectionOnly],
+    [extension, permissions, inspectionOnly]
   );
   const displayName = extension.manifest.displayName ?? extension.manifest.id;
 
@@ -611,17 +618,9 @@ export const ExtensionCard: React.FC<ExtensionCardProps> = ({
               variant="outline"
               size="sm"
               onClick={() => void copyToClipboard(extension.packagePath)}
-              aria-label={
-                desktop
-                  ? "Reveal package in file manager"
-                  : "Copy package path"
-              }
+              aria-label={desktop ? "Reveal package in file manager" : "Copy package path"}
             >
-              {desktop ? (
-                <FolderOpen className="h-3.5 w-3.5" />
-              ) : (
-                <Copy className="h-3.5 w-3.5" />
-              )}
+              {desktop ? <FolderOpen className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
               {desktop
                 ? pathCopied
                   ? "Path copied"
@@ -677,7 +676,7 @@ export const ExtensionCard: React.FC<ExtensionCardProps> = ({
                 disabled={busy || inspectionOnly}
                 onClick={() =>
                   wrapBusy(() =>
-                    onGrant(extension.rootId, extension.extensionId, buildGrantRecord()),
+                    onGrant(extension.rootId, extension.extensionId, buildGrantRecord())
                   )
                 }
                 aria-label="Re-grant pending permissions"
@@ -697,20 +696,34 @@ export const ExtensionCard: React.FC<ExtensionCardProps> = ({
                 Revoke
               </Button>
             ) : (
-              <Button
-                variant="default"
-                size="sm"
-                disabled={busy || inspectionOnly}
-                onClick={() =>
-                  wrapBusy(() =>
-                    onGrant(extension.rootId, extension.extensionId, buildGrantRecord()),
-                  )
-                }
-                aria-label="Grant permissions"
-              >
-                <ShieldCheck className="h-3.5 w-3.5" />
-                Grant
-              </Button>
+              <>
+                {onQuickSetup && (
+                  <Button
+                    variant="default"
+                    size="sm"
+                    disabled={busy || inspectionOnly}
+                    onClick={() => onQuickSetup(extension.rootId, extension.extensionId)}
+                    aria-label="Quick setup with consent shortcut"
+                  >
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                    Quick setup
+                  </Button>
+                )}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={busy || inspectionOnly}
+                  onClick={() =>
+                    wrapBusy(() =>
+                      onGrant(extension.rootId, extension.extensionId, buildGrantRecord())
+                    )
+                  }
+                  aria-label="Grant permissions"
+                >
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                  Grant
+                </Button>
+              </>
             )}
           </section>
         </div>

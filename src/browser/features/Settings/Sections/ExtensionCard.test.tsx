@@ -7,11 +7,7 @@ import type { z } from "zod";
 import { ThemeProvider } from "@/browser/contexts/ThemeContext";
 import type * as schemas from "@/common/orpc/schemas/extensionRegistry";
 import { installDom } from "../../../../../tests/ui/dom";
-import {
-  ExtensionCard,
-  StaleRecordCard,
-  computeExtensionStatus,
-} from "./ExtensionCard";
+import { ExtensionCard, StaleRecordCard, computeExtensionStatus } from "./ExtensionCard";
 
 type DiscoveredExtension = z.infer<typeof schemas.DiscoveredExtensionSchema>;
 type CalculatePermissionsResult = z.infer<typeof schemas.CalculatePermissionsResultSchema>;
@@ -50,7 +46,7 @@ function makeExtension(overrides: Partial<DiscoveredExtension> = {}): Discovered
 }
 
 function makePermissions(
-  overrides: Partial<CalculatePermissionsResult> = {},
+  overrides: Partial<CalculatePermissionsResult> = {}
 ): CalculatePermissionsResult {
   return {
     effectivePermissions: ["skill.register", "secrets.read"],
@@ -89,7 +85,7 @@ function renderCard(
   extension: DiscoveredExtension,
   permissions: CalculatePermissionsResult | null,
   inspectionOnly = false,
-  handlers: Partial<typeof noopHandlers> = {},
+  handlers: Partial<typeof noopHandlers> = {}
 ) {
   return render(
     <ThemeProvider forcedTheme="dark">
@@ -99,7 +95,7 @@ function renderCard(
         inspectionOnly={inspectionOnly}
         {...{ ...noopHandlers, ...handlers }}
       />
-    </ThemeProvider>,
+    </ThemeProvider>
   );
 }
 
@@ -114,7 +110,7 @@ describe("computeExtensionStatus", () => {
         extension: ext,
         permissions: makePermissions({ driftStatus: "version-changed" }),
         inspectionOnly: true,
-      }),
+      })
     ).toBe("conflict");
   });
 
@@ -127,7 +123,7 @@ describe("computeExtensionStatus", () => {
         extension: ext,
         permissions: makePermissions(),
         inspectionOnly: false,
-      }),
+      })
     ).toBe("conflict");
   });
 
@@ -137,7 +133,7 @@ describe("computeExtensionStatus", () => {
         extension: makeExtension(),
         permissions: makePermissions({ driftStatus: "version-changed" }),
         inspectionOnly: false,
-      }),
+      })
     ).toBe("pending-regrant");
   });
 
@@ -151,7 +147,7 @@ describe("computeExtensionStatus", () => {
           pendingNew: ["secrets.read"],
         }),
         inspectionOnly: false,
-      }),
+      })
     ).toBe("pending-regrant");
   });
 
@@ -164,7 +160,7 @@ describe("computeExtensionStatus", () => {
         extension: ext,
         permissions: makePermissions(),
         inspectionOnly: false,
-      }),
+      })
     ).toBe("blocked");
   });
 
@@ -174,7 +170,7 @@ describe("computeExtensionStatus", () => {
         extension: makeExtension(),
         permissions: makePermissions(),
         inspectionOnly: true,
-      }),
+      })
     ).toBe("inspection-only");
   });
 
@@ -184,7 +180,7 @@ describe("computeExtensionStatus", () => {
         extension: makeExtension(),
         permissions: makePermissions(),
         inspectionOnly: false,
-      }),
+      })
     ).toBe("enabled");
   });
 
@@ -194,7 +190,7 @@ describe("computeExtensionStatus", () => {
         extension: makeExtension({ enabled: false }),
         permissions: makePermissions(),
         inspectionOnly: false,
-      }),
+      })
     ).toBe("disabled");
   });
 });
@@ -233,7 +229,7 @@ describe("ExtensionCard", () => {
   test("renders Pending re-grant pill when driftStatus is non-fresh", () => {
     const view = renderCard(
       makeExtension(),
-      makePermissions({ driftStatus: "permissions-changed" }),
+      makePermissions({ driftStatus: "permissions-changed" })
     );
     expect(view.getByLabelText(/Status: Pending re-grant/)).toBeTruthy();
   });
@@ -300,10 +296,7 @@ describe("ExtensionCard", () => {
   });
 
   test("Re-grant pending button appears when drift detected", () => {
-    const view = renderCard(
-      makeExtension(),
-      makePermissions({ driftStatus: "version-changed" }),
-    );
+    const view = renderCard(makeExtension(), makePermissions({ driftStatus: "version-changed" }));
     fireEvent.click(view.getByText("Demo Extension").closest("button")!);
     expect(view.getByLabelText("Re-grant pending permissions")).toBeTruthy();
   });
@@ -311,7 +304,7 @@ describe("ExtensionCard", () => {
   test("Grant button appears when no grant record exists yet", () => {
     const view = renderCard(
       makeExtension(),
-      makePermissions({ driftStatus: "fresh", effectivePermissions: [], pendingNew: [] }),
+      makePermissions({ driftStatus: "fresh", effectivePermissions: [], pendingNew: [] })
     );
     fireEvent.click(view.getByText("Demo Extension").closest("button")!);
     expect(view.getByLabelText("Grant permissions")).toBeTruthy();
@@ -372,7 +365,7 @@ describe("StaleRecordCard", () => {
     const view = render(
       <ThemeProvider forcedTheme="dark">
         <StaleRecordCard record={record} onForget={onForget} onKeep={onKeep} />
-      </ThemeProvider>,
+      </ThemeProvider>
     );
     expect(view.getByText("vendor.gone")).toBeTruthy();
     expect(view.getByText(/gone-pkg@0.9.0/)).toBeTruthy();

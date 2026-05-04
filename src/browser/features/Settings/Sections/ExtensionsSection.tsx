@@ -10,6 +10,7 @@ import {
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
+  ShieldOff,
   XCircle,
 } from "lucide-react";
 import type { z } from "zod";
@@ -19,11 +20,14 @@ import { useAPI } from "@/browser/contexts/API";
 import { useCopyToClipboard } from "@/browser/hooks/useCopyToClipboard";
 import { isDesktopMode } from "@/browser/hooks/useDesktopTitlebar";
 import type * as extensionRegistrySchemas from "@/common/orpc/schemas/extensionRegistry";
+import { ConsentShortcutModal } from "./ConsentShortcutModal";
+import { DestructiveConfirmDialog } from "./DestructiveConfirmDialog";
 import { ExtensionCard, StaleRecordCard } from "./ExtensionCard";
 
 type RegistrySnapshot = z.infer<typeof extensionRegistrySchemas.RegistrySnapshotSchema>;
 type RootDiscoveryResult = z.infer<typeof extensionRegistrySchemas.RootDiscoveryResultSchema>;
 type RootKind = z.infer<typeof extensionRegistrySchemas.RootKindSchema>;
+type DiscoveredExtension = z.infer<typeof extensionRegistrySchemas.DiscoveredExtensionSchema>;
 type CalculatePermissionsResult = z.infer<
   typeof extensionRegistrySchemas.CalculatePermissionsResultSchema
 >;
@@ -96,6 +100,7 @@ interface ExtensionActionHandlers {
   onDisable: (rootId: string, extensionId: string) => void;
   onGrant: (rootId: string, extensionId: string, grant: GrantRecord) => void;
   onRevoke: (rootId: string, extensionId: string) => void;
+  onQuickSetup: (rootId: string, extensionId: string) => void;
 }
 
 interface RootSubsectionProps extends ExtensionActionHandlers {
@@ -103,9 +108,11 @@ interface RootSubsectionProps extends ExtensionActionHandlers {
   root: RootDiscoveryResult | null;
   isInitializing: boolean;
   permissions: Record<string, CalculatePermissionsResult | undefined>;
+  expandedExtensionId: string | null;
   onReloadRoot: (rootId?: string) => void;
   onInitializeUserRoot: () => void;
   onTrustRoot: (rootId: string) => void;
+  onUntrustRoot: (rootId: string) => void;
 }
 
 const RootSubsection: React.FC<RootSubsectionProps> = ({
@@ -113,14 +120,17 @@ const RootSubsection: React.FC<RootSubsectionProps> = ({
   root,
   isInitializing,
   permissions,
+  expandedExtensionId,
   onReloadRoot,
   onInitializeUserRoot,
   onTrustRoot,
+  onUntrustRoot,
   onReload,
   onEnable,
   onDisable,
   onGrant,
   onRevoke,
+  onQuickSetup,
 }) => {
   const [collapsed, setCollapsed] = useState(false);
 
@@ -132,6 +142,7 @@ const RootSubsection: React.FC<RootSubsectionProps> = ({
   const label = ROOT_LABELS[kind];
   const extensions = root?.extensions ?? [];
   const rootUntrusted = root != null && kind === "project-local" && !root.trusted;
+  const rootTrusted = root != null && kind === "project-local" && root.trusted;
   const inspectionOnly = rootUntrusted;
 
   return (
@@ -144,34 +155,41 @@ const RootSubsection: React.FC<RootSubsectionProps> = ({
           aria-expanded={!collapsed}
           aria-controls={`extensions-root-${kind}`}
         >
-          {collapsed ? (
-            <ChevronRight className="h-4 w-4" />
-          ) : (
-            <ChevronDown className="h-4 w-4" />
-          )}
+          {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
           <span>{label}</span>
           <span className="text-muted text-xs font-normal">
             ({extensions.length} {extensions.length === 1 ? "extension" : "extensions"})
           </span>
         </button>
-        {root && rootUntrusted && (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => onTrustRoot(root.rootId)}
-            aria-label="Trust this root"
-          >
-            <ShieldCheck className="h-3.5 w-3.5" />
-            Trust this root
-          </Button>
-        )}
+        <div className="flex items-center gap-2">
+          {root && rootUntrusted && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => onTrustRoot(root.rootId)}
+              aria-label="Trust this root"
+            >
+              <ShieldCheck className="h-3.5 w-3.5" />
+              Trust this root
+            </Button>
+          )}
+          {root && rootTrusted && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => onUntrustRoot(root.rootId)}
+              aria-label="Untrust this root"
+            >
+              <ShieldOff className="h-3.5 w-3.5" />
+              Untrust
+            </Button>
+          )}
+        </div>
       </div>
 
       {!collapsed && (
         <div id={`extensions-root-${kind}`} className="space-y-2 px-3 py-3">
-          {root?.path && (
-            <p className="text-muted font-mono text-xs break-all">{root.path}</p>
-          )}
+          {root?.path && <p className="text-muted font-mono text-xs break-all">{root.path}</p>}
 
           <RootEmptyState
             kind={kind}
@@ -194,11 +212,13 @@ const RootSubsection: React.FC<RootSubsectionProps> = ({
                   extension={ext}
                   permissions={permissions[ext.extensionId] ?? null}
                   inspectionOnly={inspectionOnly}
+                  forceExpanded={expandedExtensionId === ext.extensionId}
                   onReload={onReload}
                   onEnable={onEnable}
                   onDisable={onDisable}
                   onGrant={onGrant}
                   onRevoke={onRevoke}
+                  onQuickSetup={onQuickSetup}
                 />
               ))}
             </div>
@@ -242,9 +262,9 @@ const RootEmptyState: React.FC<RootEmptyStateProps> = ({
       return (
         <div className="space-y-2">
           <p className="text-muted text-xs">
-            No user-global Extensions root has been initialized yet. Mux can create the directory
-            so you can drop Extension packages into it; this only sets up the folder and never
-            grants any permissions.
+            No user-global Extensions root has been initialized yet. Mux can create the directory so
+            you can drop Extension packages into it; this only sets up the folder and never grants
+            any permissions.
           </p>
           <Button
             variant="outline"
@@ -266,8 +286,8 @@ const RootEmptyState: React.FC<RootEmptyStateProps> = ({
     return (
       <div className="space-y-2">
         <p className="text-muted text-xs">
-          User-global root is initialized but contains no Extensions. Drop a package into it via
-          the CLI:
+          User-global root is initialized but contains no Extensions. Drop a package into it via the
+          CLI:
         </p>
         <pre className="bg-background-tertiary text-foreground overflow-x-auto rounded px-2 py-1 font-mono text-xs">
           {`cp -R <ext-package> ${root.path}/`}
@@ -309,6 +329,18 @@ const RootEmptyState: React.FC<RootEmptyStateProps> = ({
   return null;
 };
 
+interface ConsentTarget {
+  extension: DiscoveredExtension;
+  permissions: CalculatePermissionsResult | null;
+  /** Project-local + untrusted root → transaction includes Trust Root. */
+  requiresTrustRoot: boolean;
+}
+
+type DestructiveAction =
+  | { kind: "disable"; rootId: string; extensionId: string; displayName: string }
+  | { kind: "revoke"; rootId: string; extensionId: string; displayName: string }
+  | { kind: "untrustRoot"; rootId: string; rootPath: string };
+
 export const ExtensionsSection: React.FC = () => {
   const { api } = useAPI();
   const desktop = isDesktopMode();
@@ -317,6 +349,12 @@ export const ExtensionsSection: React.FC = () => {
   const [isReloading, setIsReloading] = useState(false);
   const [isInitializing, setIsInitializing] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [consentTarget, setConsentTarget] = useState<ConsentTarget | null>(null);
+  const [destructiveAction, setDestructiveAction] = useState<DestructiveAction | null>(null);
+  // Tracks the extension auto-expanded after the user clicks "Review
+  // individually" in the Consent Shortcut Modal. Cleared when the section
+  // refreshes (e.g., next snapshot).
+  const [expandedExtensionId, setExpandedExtensionId] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     if (!api) return;
@@ -416,24 +454,10 @@ export const ExtensionsSection: React.FC = () => {
       ),
     [api, runExtensionAction]
   );
-  const handleDisableExtension = useCallback(
-    (rootId: string, extensionId: string) =>
-      void runExtensionAction("disable extension", () =>
-        api!.extensions.disable({ rootId, extensionId })
-      ),
-    [api, runExtensionAction]
-  );
   const handleGrantExtension = useCallback(
     (rootId: string, extensionId: string, grant: GrantRecord) =>
       void runExtensionAction("grant extension", () =>
         api!.extensions.grant({ rootId, extensionId, grant })
-      ),
-    [api, runExtensionAction]
-  );
-  const handleRevokeExtension = useCallback(
-    (rootId: string, extensionId: string) =>
-      void runExtensionAction("revoke extension grant", () =>
-        api!.extensions.revoke({ rootId, extensionId })
       ),
     [api, runExtensionAction]
   );
@@ -449,6 +473,131 @@ export const ExtensionsSection: React.FC = () => {
       ),
     [api, runExtensionAction]
   );
+
+  // Destructive actions never bypass confirmation: clicking the per-card
+  // Disable / Revoke buttons (or the project-local Untrust header button) opens
+  // a confirmation dialog that lists the consequences before invoking the IPC.
+  const findExtension = useCallback(
+    (rootId: string, extensionId: string): DiscoveredExtension | null => {
+      if (!snapshot) return null;
+      for (const root of snapshot.roots) {
+        if (root.rootId !== rootId) continue;
+        return root.extensions.find((e) => e.extensionId === extensionId) ?? null;
+      }
+      return null;
+    },
+    [snapshot]
+  );
+
+  const handleRequestDisable = useCallback(
+    (rootId: string, extensionId: string) => {
+      const ext = findExtension(rootId, extensionId);
+      const displayName = ext?.manifest.displayName ?? extensionId;
+      setDestructiveAction({ kind: "disable", rootId, extensionId, displayName });
+    },
+    [findExtension]
+  );
+  const handleRequestRevoke = useCallback(
+    (rootId: string, extensionId: string) => {
+      const ext = findExtension(rootId, extensionId);
+      const displayName = ext?.manifest.displayName ?? extensionId;
+      setDestructiveAction({ kind: "revoke", rootId, extensionId, displayName });
+    },
+    [findExtension]
+  );
+  const handleRequestUntrustRoot = useCallback(
+    (rootId: string) => {
+      const root = snapshot?.roots.find((r) => r.rootId === rootId);
+      setDestructiveAction({
+        kind: "untrustRoot",
+        rootId,
+        rootPath: root?.path ?? rootId,
+      });
+    },
+    [snapshot]
+  );
+
+  const handleConfirmDestructive = useCallback(async () => {
+    if (!api || !destructiveAction) return;
+    const action = destructiveAction;
+    setDestructiveAction(null);
+    if (action.kind === "disable") {
+      await runExtensionAction("disable extension", () =>
+        api.extensions.disable({ rootId: action.rootId, extensionId: action.extensionId })
+      );
+    } else if (action.kind === "revoke") {
+      await runExtensionAction("revoke extension grant", () =>
+        api.extensions.revoke({ rootId: action.rootId, extensionId: action.extensionId })
+      );
+    } else {
+      await runExtensionAction("untrust extension root", () =>
+        api.extensions.untrustRoot({ rootId: action.rootId })
+      );
+    }
+  }, [api, destructiveAction, runExtensionAction]);
+
+  // Quick Setup opens the Consent Shortcut Modal. The section computes whether
+  // the affected root needs trusting in the same transaction so the modal can
+  // accurately summarize consequences.
+  const handleQuickSetup = useCallback(
+    (rootId: string, extensionId: string) => {
+      const ext = findExtension(rootId, extensionId);
+      if (!ext) return;
+      const root = snapshot?.roots.find((r) => r.rootId === rootId) ?? null;
+      const requiresTrustRoot = root?.kind === "project-local" && !root.trusted;
+      setConsentTarget({
+        extension: ext,
+        permissions: snapshot?.permissions[extensionId] ?? null,
+        requiresTrustRoot,
+      });
+    },
+    [findExtension, snapshot]
+  );
+
+  const handleConsentConfirm = useCallback(async () => {
+    if (!api || !consentTarget) return;
+    const target = consentTarget;
+    setConsentTarget(null);
+    // Trust + Enable + Grant in one transaction. Stop at the first failure so
+    // the user can address the error before retrying instead of leaving the
+    // state half-applied.
+    if (target.requiresTrustRoot) {
+      try {
+        await api.extensions.trustRoot({ rootId: target.extension.rootId });
+      } catch (err) {
+        setActionError(err instanceof Error ? err.message : "Failed to trust extension root");
+        return;
+      }
+    }
+    try {
+      if (!target.extension.enabled) {
+        await api.extensions.enable({
+          rootId: target.extension.rootId,
+          extensionId: target.extension.extensionId,
+        });
+      }
+      await api.extensions.grant({
+        rootId: target.extension.rootId,
+        extensionId: target.extension.extensionId,
+        grant: {
+          grantedPermissions: target.extension.manifest.requestedPermissions,
+          approvedDistributionIdentity: {
+            name: target.extension.packageName,
+            version: target.extension.packageVersion,
+          },
+          requestedPermissionsHash: "",
+        },
+      });
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Failed to apply consent shortcut");
+    }
+  }, [api, consentTarget]);
+
+  const handleConsentReviewIndividually = useCallback(() => {
+    if (!consentTarget) return;
+    setExpandedExtensionId(consentTarget.extension.extensionId);
+    setConsentTarget(null);
+  }, [consentTarget]);
 
   const aggregate = useMemo(() => aggregateDiagnostics(snapshot), [snapshot]);
   const platformState = describePlatformState(snapshot);
@@ -525,16 +674,10 @@ export const ExtensionsSection: React.FC = () => {
           onClick={() => void copyToClipboard(primaryRootPath)}
           disabled={!primaryRootPath}
           aria-label={
-            desktop
-              ? "Show Extensions Root in File Manager"
-              : "Copy Extensions Root Path"
+            desktop ? "Show Extensions Root in File Manager" : "Copy Extensions Root Path"
           }
         >
-          {desktop ? (
-            <FolderOpen className="h-3.5 w-3.5" />
-          ) : (
-            <Copy className="h-3.5 w-3.5" />
-          )}
+          {desktop ? <FolderOpen className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
           {desktop
             ? copied
               ? "Path copied"
@@ -579,14 +722,17 @@ export const ExtensionsSection: React.FC = () => {
             root={findRoot(snapshot, kind)}
             isInitializing={isInitializing}
             permissions={snapshot?.permissions ?? {}}
+            expandedExtensionId={expandedExtensionId}
             onReloadRoot={(rootId) => void handleReload(rootId)}
             onInitializeUserRoot={() => void handleInitializeUserRoot()}
             onTrustRoot={(rootId) => void handleTrustRoot(rootId)}
+            onUntrustRoot={handleRequestUntrustRoot}
             onReload={handleReloadExtension}
             onEnable={handleEnableExtension}
-            onDisable={handleDisableExtension}
+            onDisable={handleRequestDisable}
             onGrant={handleGrantExtension}
-            onRevoke={handleRevokeExtension}
+            onRevoke={handleRequestRevoke}
+            onQuickSetup={handleQuickSetup}
           />
         ))}
       </div>
@@ -610,6 +756,71 @@ export const ExtensionsSection: React.FC = () => {
           </div>
         </div>
       )}
+
+      <ConsentShortcutModal
+        isOpen={consentTarget !== null}
+        extension={consentTarget?.extension ?? null}
+        permissions={consentTarget?.permissions ?? null}
+        requiresTrustRoot={consentTarget?.requiresTrustRoot ?? false}
+        onConfirm={() => void handleConsentConfirm()}
+        onReviewIndividually={handleConsentReviewIndividually}
+        onClose={() => setConsentTarget(null)}
+      />
+
+      {destructiveAction && (
+        <DestructiveConfirmDialog
+          isOpen
+          {...describeDestructiveAction(destructiveAction)}
+          onConfirm={() => void handleConfirmDestructive()}
+          onClose={() => setDestructiveAction(null)}
+        />
+      )}
     </div>
   );
 };
+
+interface DestructiveDialogCopy {
+  title: string;
+  description: string;
+  consequences: readonly string[];
+  confirmLabel: string;
+}
+
+function describeDestructiveAction(action: DestructiveAction): DestructiveDialogCopy {
+  switch (action.kind) {
+    case "disable":
+      return {
+        title: `Disable ${action.displayName}?`,
+        description:
+          "Disabling this Extension stops its contributions from being available until it is re-enabled.",
+        consequences: [
+          "All contributions from this Extension become unavailable.",
+          "Existing Grant Record is preserved; re-enabling restores the prior grants.",
+        ],
+        confirmLabel: "Disable",
+      };
+    case "revoke":
+      return {
+        title: `Revoke grants for ${action.displayName}?`,
+        description:
+          "Revoking the grant withdraws every operational permission previously approved for this Extension.",
+        consequences: [
+          "Operational permissions return to the unapproved state.",
+          "The Extension stays enabled but cannot use revoked permissions until re-granted.",
+          "Inferred registration permissions are unaffected.",
+        ],
+        confirmLabel: "Revoke grant",
+      };
+    case "untrustRoot":
+      return {
+        title: "Untrust this Extensions root?",
+        description: `Untrusting ${action.rootPath} switches every Extension under that root into inspection-only mode.`,
+        consequences: [
+          "Extensions in this root run in inspection-only mode.",
+          "Any active enable / grant state is suspended until the root is trusted again.",
+          "Existing Grant Records remain on disk and are restored when trust is re-applied.",
+        ],
+        confirmLabel: "Untrust root",
+      };
+  }
+}
