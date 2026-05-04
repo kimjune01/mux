@@ -1,0 +1,777 @@
+import { useCallback, useMemo, useState } from "react";
+import {
+  AlertTriangle,
+  ArrowDownCircle,
+  Ban,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  Eye,
+  FolderOpen,
+  Info,
+  Loader2,
+  Lock,
+  RefreshCw,
+  ShieldAlert,
+  ShieldCheck,
+  XCircle,
+} from "lucide-react";
+import type { z } from "zod";
+
+import { Button } from "@/browser/components/Button/Button";
+import { useCopyToClipboard } from "@/browser/hooks/useCopyToClipboard";
+import { isDesktopMode } from "@/browser/hooks/useDesktopTitlebar";
+import type * as extensionRegistrySchemas from "@/common/orpc/schemas/extensionRegistry";
+
+type DiscoveredExtension = z.infer<typeof extensionRegistrySchemas.DiscoveredExtensionSchema>;
+type CalculatePermissionsResult = z.infer<
+  typeof extensionRegistrySchemas.CalculatePermissionsResultSchema
+>;
+type StaleRecord = z.infer<typeof extensionRegistrySchemas.StaleRecordSchema>;
+type ExtensionDiagnostic = z.infer<typeof extensionRegistrySchemas.ExtensionDiagnosticSchema>;
+type GrantRecord = z.infer<typeof extensionRegistrySchemas.GrantRecordSchema>;
+
+// v1 contribution support level by type. skills/agents are capability-consumed;
+// the rest stay inspection-only (provisional descriptors are also inspection-only).
+const AVAILABLE_TYPES = new Set(["skills", "agents"]);
+
+export type ExtensionStatus =
+  | "conflict"
+  | "pending-regrant"
+  | "blocked"
+  | "inspection-only"
+  | "enabled"
+  | "disabled";
+
+const STATUS_LABEL: Record<ExtensionStatus, string> = {
+  conflict: "Conflict",
+  "pending-regrant": "Pending re-grant",
+  blocked: "Blocked",
+  "inspection-only": "Inspection only",
+  enabled: "Enabled",
+  disabled: "Disabled",
+};
+
+const CONFLICT_CODES = new Set([
+  "extension.identity.conflict",
+  "contribution.identity.conflict",
+]);
+
+const BLOCKING_CODES = new Set([
+  "manifest.invalid",
+  "manifest.version.unsupported",
+  "manifest.contributes.unknown_key",
+  "extension.identity.invalid",
+  "extension.identity.reserved",
+]);
+
+interface ComputeStatusInput {
+  extension: DiscoveredExtension;
+  permissions: CalculatePermissionsResult | null;
+  inspectionOnly: boolean;
+}
+
+function hasConflict(extension: DiscoveredExtension): boolean {
+  return extension.diagnostics.some((d) => CONFLICT_CODES.has(d.code));
+}
+
+function hasBlockingError(extension: DiscoveredExtension): boolean {
+  return extension.diagnostics.some(
+    (d) => d.severity === "error" && BLOCKING_CODES.has(d.code),
+  );
+}
+
+function hasDrift(permissions: CalculatePermissionsResult | null): boolean {
+  if (!permissions) return false;
+  if (permissions.driftStatus !== null && permissions.driftStatus !== "fresh") return true;
+  return permissions.pendingNew.length > 0;
+}
+
+export function computeExtensionStatus({
+  extension,
+  permissions,
+  inspectionOnly,
+}: ComputeStatusInput): ExtensionStatus {
+  // Priority order: Conflict > Pending re-grant > Blocked > Inspection only > Enabled.
+  if (hasConflict(extension)) return "conflict";
+  if (hasDrift(permissions)) return "pending-regrant";
+  if (hasBlockingError(extension)) return "blocked";
+  if (inspectionOnly) return "inspection-only";
+  if (!extension.enabled) return "disabled";
+  return "enabled";
+}
+
+interface StatusPillProps {
+  status: ExtensionStatus;
+}
+
+const STATUS_PILL_CLASS: Record<ExtensionStatus, string> = {
+  conflict: "bg-error/15 text-error border-error/40",
+  "pending-regrant": "bg-warning/15 text-warning border-warning/40",
+  blocked: "bg-error/15 text-error border-error/40",
+  "inspection-only": "bg-background-tertiary text-muted border-border-medium",
+  enabled: "bg-accent/15 text-accent border-accent/40",
+  disabled: "bg-background-tertiary text-muted border-border-medium",
+};
+
+const STATUS_ICON: Record<ExtensionStatus, React.ComponentType<{ className?: string }>> = {
+  conflict: ShieldAlert,
+  "pending-regrant": ShieldAlert,
+  blocked: Ban,
+  "inspection-only": Eye,
+  enabled: CheckCircle2,
+  disabled: XCircle,
+};
+
+const StatusPill: React.FC<StatusPillProps> = ({ status }) => {
+  const Icon = STATUS_ICON[status];
+  return (
+    <span
+      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium tracking-wide uppercase ${STATUS_PILL_CLASS[status]}`}
+      data-status={status}
+      aria-label={`Status: ${STATUS_LABEL[status]}`}
+    >
+      <Icon className="h-3 w-3" />
+      {STATUS_LABEL[status]}
+    </span>
+  );
+};
+
+interface DiagnosticListProps {
+  diagnostics: readonly ExtensionDiagnostic[];
+}
+
+const SEVERITY_ICON: Record<ExtensionDiagnostic["severity"], React.ComponentType<{ className?: string }>> = {
+  error: XCircle,
+  warn: AlertTriangle,
+  info: Info,
+};
+
+const SEVERITY_COLOR: Record<ExtensionDiagnostic["severity"], string> = {
+  error: "text-error",
+  warn: "text-warning",
+  info: "text-muted",
+};
+
+const DiagnosticList: React.FC<DiagnosticListProps> = ({ diagnostics }) => {
+  if (diagnostics.length === 0) {
+    return <p className="text-muted text-xs">No diagnostics.</p>;
+  }
+  return (
+    <ul className="space-y-1.5">
+      {diagnostics.map((d, idx) => {
+        const Icon = SEVERITY_ICON[d.severity];
+        return (
+          <li key={`${d.code}:${idx}`} className="flex items-start gap-2 text-xs">
+            <Icon className={`mt-0.5 h-3 w-3 shrink-0 ${SEVERITY_COLOR[d.severity]}`} />
+            <div className="min-w-0">
+              <div className="text-foreground break-words">
+                <span className="font-mono text-[11px]">{d.code}</span>
+                {d.contributionRef && (
+                  <span className="text-muted ml-2 font-mono text-[11px]">
+                    {d.contributionRef.type}
+                    {d.contributionRef.id ? `/${d.contributionRef.id}` : ""}
+                  </span>
+                )}
+              </div>
+              <div className="text-muted mt-0.5 break-words">{d.message}</div>
+              {d.suggestedAction && (
+                <div className="text-muted mt-0.5 break-words italic">{d.suggestedAction}</div>
+              )}
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+};
+
+interface ContributionsTableProps {
+  extension: DiscoveredExtension;
+  availabilityById: ReadonlyMap<string, { available: boolean; missingPermissions: string[] }>;
+}
+
+const ContributionsTable: React.FC<ContributionsTableProps> = ({ extension, availabilityById }) => {
+  if (extension.manifest.contributions.length === 0) {
+    return <p className="text-muted text-xs">No contributions declared.</p>;
+  }
+  const conflictRefs = new Set(
+    extension.diagnostics
+      .filter((d) => d.code === "contribution.identity.conflict" && d.contributionRef)
+      .map((d) => `${d.contributionRef!.type}/${d.contributionRef!.id ?? ""}`),
+  );
+  return (
+    <div className="border-border-light overflow-hidden rounded-md border">
+      <table className="w-full text-left text-xs">
+        <thead className="bg-background-secondary text-muted">
+          <tr>
+            <th className="px-2 py-1.5 font-medium">Type</th>
+            <th className="px-2 py-1.5 font-medium">ID</th>
+            <th className="px-2 py-1.5 font-medium">Support</th>
+            <th className="px-2 py-1.5 font-medium">Availability</th>
+            <th className="px-2 py-1.5 font-medium">Notes</th>
+          </tr>
+        </thead>
+        <tbody>
+          {extension.manifest.contributions.map((c) => {
+            const availability = availabilityById.get(`${c.type}/${c.id}`);
+            const isAvailableType = AVAILABLE_TYPES.has(c.type);
+            const supportLevel = isAvailableType ? "Available" : "Inspection only";
+            const conflictKey = `${c.type}/${c.id}`;
+            const conflicted = conflictRefs.has(conflictKey);
+            return (
+              <tr key={conflictKey} className="border-border-light border-t">
+                <td className="px-2 py-1.5 font-mono">{c.type}</td>
+                <td className="px-2 py-1.5 font-mono">{c.id}</td>
+                <td className="px-2 py-1.5">
+                  <span
+                    className={
+                      isAvailableType
+                        ? "text-foreground"
+                        : "text-muted italic"
+                    }
+                  >
+                    {supportLevel}
+                  </span>
+                </td>
+                <td className="px-2 py-1.5">
+                  {availability == null ? (
+                    <span className="text-muted">—</span>
+                  ) : availability.available ? (
+                    <span className="text-accent inline-flex items-center gap-1">
+                      <CheckCircle2 className="h-3 w-3" />
+                      Available
+                    </span>
+                  ) : (
+                    <span className="text-warning inline-flex items-center gap-1">
+                      <Lock className="h-3 w-3" />
+                      Missing
+                      {availability.missingPermissions.length > 0 && (
+                        <span className="text-muted ml-1 font-mono text-[10px]">
+                          ({availability.missingPermissions.join(", ")})
+                        </span>
+                      )}
+                    </span>
+                  )}
+                </td>
+                <td className="px-2 py-1.5">
+                  {conflicted ? (
+                    <span className="text-error inline-flex items-center gap-1">
+                      <ShieldAlert className="h-3 w-3" />
+                      Conflict
+                    </span>
+                  ) : (
+                    <span className="text-muted">—</span>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+};
+
+interface PermissionsBlockProps {
+  extension: DiscoveredExtension;
+  permissions: CalculatePermissionsResult | null;
+}
+
+// Inferred Registration Permissions are the `<type>.register` perms generated
+// from declared contributions; everything else in `requestedPermissions` is an
+// Operational Permission. We separate them so users can collapse the inferred
+// block (it's mechanical) and review operational permissions in detail.
+function partitionPermissions(extension: DiscoveredExtension): {
+  inferred: string[];
+  operational: string[];
+} {
+  const inferred: string[] = [];
+  const operational: string[] = [];
+  for (const perm of extension.manifest.requestedPermissions) {
+    if (perm.endsWith(".register")) inferred.push(perm);
+    else operational.push(perm);
+  }
+  return { inferred, operational };
+}
+
+type OperationalState = "granted" | "pending-new" | "revoked";
+
+function operationalStateFor(
+  perm: string,
+  permissions: CalculatePermissionsResult | null,
+): OperationalState {
+  if (!permissions) return "pending-new";
+  if (permissions.effectivePermissions.includes(perm)) return "granted";
+  if (permissions.pendingNew.includes(perm)) return "pending-new";
+  return "revoked";
+}
+
+const PERM_STATE_LABEL: Record<OperationalState, string> = {
+  granted: "Granted",
+  "pending-new": "Pending",
+  revoked: "Revoked",
+};
+
+const PERM_STATE_CLASS: Record<OperationalState, string> = {
+  granted: "text-accent",
+  "pending-new": "text-warning",
+  revoked: "text-muted line-through",
+};
+
+const PermissionsBlock: React.FC<PermissionsBlockProps> = ({ extension, permissions }) => {
+  const [inferredOpen, setInferredOpen] = useState(false);
+  const { inferred, operational } = useMemo(
+    () => partitionPermissions(extension),
+    [extension],
+  );
+
+  return (
+    <div className="space-y-3">
+      <div className="border-border-light overflow-hidden rounded-md border">
+        <button
+          type="button"
+          onClick={() => setInferredOpen((v) => !v)}
+          className="bg-background-secondary text-foreground hover:text-accent flex w-full items-center justify-between gap-2 px-3 py-2 text-xs"
+          aria-expanded={inferredOpen}
+        >
+          <span className="flex items-center gap-1.5">
+            {inferredOpen ? (
+              <ChevronDown className="h-3.5 w-3.5" />
+            ) : (
+              <ChevronRight className="h-3.5 w-3.5" />
+            )}
+            Inferred Registration Permissions ({inferred.length})
+          </span>
+          <a
+            href="https://docs.mux.dev/extensions/permissions#inferred-registration-permissions"
+            target="_blank"
+            rel="noreferrer noopener"
+            className="text-accent hover:underline"
+            onClick={(e) => e.stopPropagation()}
+          >
+            Why?
+          </a>
+        </button>
+        {inferredOpen && (
+          <div className="space-y-1 px-3 py-2">
+            {inferred.length === 0 ? (
+              <p className="text-muted text-xs">No inferred permissions.</p>
+            ) : (
+              <ul className="space-y-1">
+                {inferred.map((p) => (
+                  <li key={p} className="text-foreground font-mono text-xs">
+                    {p}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+      </div>
+
+      <div>
+        <h4 className="text-foreground mb-1.5 text-xs font-medium">
+          Operational Permissions ({operational.length})
+        </h4>
+        {operational.length === 0 ? (
+          <p className="text-muted text-xs">No operational permissions requested.</p>
+        ) : (
+          <ul className="space-y-1">
+            {operational.map((p) => {
+              const state = operationalStateFor(p, permissions);
+              return (
+                <li
+                  key={p}
+                  className="border-border-light flex items-center justify-between gap-3 rounded border px-2 py-1 text-xs"
+                >
+                  <span className="text-foreground font-mono break-all">{p}</span>
+                  <span className={`shrink-0 text-[10px] uppercase ${PERM_STATE_CLASS[state]}`}>
+                    {PERM_STATE_LABEL[state]}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+};
+
+interface IdentityBlockProps {
+  extension: DiscoveredExtension;
+}
+
+const IdentityBlock: React.FC<IdentityBlockProps> = ({ extension }) => {
+  const { copied, copyToClipboard } = useCopyToClipboard();
+  return (
+    <dl className="space-y-1.5 text-xs">
+      <div className="flex flex-wrap items-baseline gap-2">
+        <dt className="text-muted w-32 shrink-0">Extension ID</dt>
+        <dd className="text-foreground font-mono break-all">{extension.manifest.id}</dd>
+      </div>
+      <div className="flex flex-wrap items-baseline gap-2">
+        <dt className="text-muted w-32 shrink-0">Distribution</dt>
+        <dd className="text-foreground font-mono break-all">
+          {extension.packageName}@{extension.packageVersion}
+          <button
+            type="button"
+            onClick={() =>
+              void copyToClipboard(`${extension.packageName}@${extension.packageVersion}`)
+            }
+            className="text-muted hover:text-accent ml-2 align-middle"
+            aria-label="Copy distribution identity"
+          >
+            <Copy className="inline h-3 w-3" />
+          </button>
+          {copied && <span className="text-muted ml-1 text-[10px]">copied</span>}
+        </dd>
+      </div>
+      {extension.manifest.publisher && (
+        <div className="flex flex-wrap items-baseline gap-2">
+          <dt className="text-muted w-32 shrink-0">Publisher</dt>
+          <dd className="text-foreground break-all">{extension.manifest.publisher}</dd>
+        </div>
+      )}
+      {extension.manifest.homepage && (
+        <div className="flex flex-wrap items-baseline gap-2">
+          <dt className="text-muted w-32 shrink-0">Homepage</dt>
+          <dd>
+            <a
+              href={extension.manifest.homepage}
+              target="_blank"
+              rel="noreferrer noopener"
+              className="text-accent break-all hover:underline"
+            >
+              {extension.manifest.homepage}
+            </a>
+          </dd>
+        </div>
+      )}
+    </dl>
+  );
+};
+
+export interface ExtensionCardProps {
+  extension: DiscoveredExtension;
+  permissions: CalculatePermissionsResult | null;
+  inspectionOnly: boolean;
+  onReload: (rootId: string, extensionId: string) => void;
+  onEnable: (rootId: string, extensionId: string) => void;
+  onDisable: (rootId: string, extensionId: string) => void;
+  onGrant: (rootId: string, extensionId: string, grant: GrantRecord) => void;
+  onRevoke: (rootId: string, extensionId: string) => void;
+}
+
+export const ExtensionCard: React.FC<ExtensionCardProps> = ({
+  extension,
+  permissions,
+  inspectionOnly,
+  onReload,
+  onEnable,
+  onDisable,
+  onGrant,
+  onRevoke,
+}) => {
+  const [expanded, setExpanded] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const desktop = isDesktopMode();
+  const { copied: pathCopied, copyToClipboard } = useCopyToClipboard();
+
+  const status = useMemo(
+    () => computeExtensionStatus({ extension, permissions, inspectionOnly }),
+    [extension, permissions, inspectionOnly],
+  );
+  const displayName = extension.manifest.displayName ?? extension.manifest.id;
+
+  const availabilityById = useMemo(() => {
+    const map = new Map<string, { available: boolean; missingPermissions: string[] }>();
+    if (!permissions) return map;
+    for (const c of permissions.contributions) {
+      map.set(`${c.type}/${c.id}`, {
+        available: c.available,
+        missingPermissions: c.missingPermissions,
+      });
+    }
+    return map;
+  }, [permissions]);
+
+  const wrapBusy = useCallback(<T,>(fn: () => T | Promise<T>) => {
+    void (async () => {
+      setBusy(true);
+      try {
+        await fn();
+      } finally {
+        setBusy(false);
+      }
+    })();
+  }, []);
+
+  const buildGrantRecord = useCallback((): GrantRecord => {
+    return {
+      grantedPermissions: extension.manifest.requestedPermissions,
+      approvedDistributionIdentity: {
+        name: extension.packageName,
+        version: extension.packageVersion,
+      },
+      // The backend recomputes the canonical hash from grantedPermissions; the
+      // UI stores its best guess so an offline replay still matches when the
+      // permissions list is unchanged. The empty string is acceptable because
+      // the backend is authoritative.
+      requestedPermissionsHash: "",
+    };
+  }, [extension]);
+
+  // Three-state grant button per spec: Grant / Re-grant pending / Revoke.
+  //   - "fresh" means no Grant Record exists yet → "Grant".
+  //   - null driftStatus means a Grant Record exists and is fully aligned → "Revoke".
+  //   - any other driftStatus is drift between current manifest and Grant Record → "Re-grant".
+  const grantButton: "grant" | "regrant" | "revoke" = (() => {
+    if (!permissions || permissions.driftStatus === "fresh") return "grant";
+    if (permissions.driftStatus === null) return "revoke";
+    return "regrant";
+  })();
+
+  return (
+    <div
+      className="border-border-medium bg-background-secondary overflow-hidden rounded-md border"
+      data-testid={`extension-card-${extension.extensionId}`}
+    >
+      <button
+        type="button"
+        onClick={() => setExpanded((v) => !v)}
+        aria-expanded={expanded}
+        aria-controls={`ext-card-body-${extension.extensionId}`}
+        className="hover:bg-hover/30 flex w-full items-start justify-between gap-3 px-3 py-2 text-left transition-colors"
+      >
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="text-foreground text-sm font-medium">{displayName}</span>
+            <span className="text-muted font-mono text-xs">
+              {extension.packageName}@{extension.packageVersion}
+            </span>
+            <StatusPill status={status} />
+          </div>
+          {extension.manifest.description && (
+            <p className="text-muted mt-0.5 truncate text-xs">{extension.manifest.description}</p>
+          )}
+        </div>
+        <div className="flex shrink-0 items-center gap-1 pt-0.5">
+          {expanded ? (
+            <ChevronDown className="text-muted h-4 w-4" />
+          ) : (
+            <ChevronRight className="text-muted h-4 w-4" />
+          )}
+        </div>
+      </button>
+
+      {expanded && (
+        <div
+          id={`ext-card-body-${extension.extensionId}`}
+          className="border-border-light space-y-4 border-t px-3 py-3"
+        >
+          <section>
+            <h3 className="text-foreground mb-1.5 text-xs font-semibold tracking-wide uppercase">
+              Identity
+            </h3>
+            <IdentityBlock extension={extension} />
+          </section>
+
+          <section>
+            <h3 className="text-foreground mb-1.5 text-xs font-semibold tracking-wide uppercase">
+              Permissions
+            </h3>
+            <PermissionsBlock extension={extension} permissions={permissions} />
+          </section>
+
+          <section>
+            <h3 className="text-foreground mb-1.5 text-xs font-semibold tracking-wide uppercase">
+              Contributions
+            </h3>
+            <ContributionsTable extension={extension} availabilityById={availabilityById} />
+          </section>
+
+          <section>
+            <h3 className="text-foreground mb-1.5 text-xs font-semibold tracking-wide uppercase">
+              Diagnostics
+            </h3>
+            <DiagnosticList diagnostics={extension.diagnostics} />
+            {inspectionOnly && (
+              <p className="text-muted mt-2 text-[11px] italic">
+                Root is untrusted; this Extension is shown in inspection-only mode and cannot be
+                activated.
+              </p>
+            )}
+          </section>
+
+          <section className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void copyToClipboard(extension.packagePath)}
+              aria-label={
+                desktop
+                  ? "Reveal package in file manager"
+                  : "Copy package path"
+              }
+            >
+              {desktop ? (
+                <FolderOpen className="h-3.5 w-3.5" />
+              ) : (
+                <Copy className="h-3.5 w-3.5" />
+              )}
+              {desktop
+                ? pathCopied
+                  ? "Path copied"
+                  : "Reveal in file manager"
+                : pathCopied
+                  ? "Path copied"
+                  : "Copy path"}
+            </Button>
+
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={busy || inspectionOnly}
+              onClick={() => wrapBusy(() => onReload(extension.rootId, extension.extensionId))}
+              aria-label="Reload extension"
+            >
+              {busy ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <RefreshCw className="h-3.5 w-3.5" />
+              )}
+              Reload
+            </Button>
+
+            {extension.enabled ? (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={busy || inspectionOnly}
+                onClick={() => wrapBusy(() => onDisable(extension.rootId, extension.extensionId))}
+                aria-label="Disable extension"
+              >
+                <Ban className="h-3.5 w-3.5" />
+                Disable
+              </Button>
+            ) : (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={busy || inspectionOnly}
+                onClick={() => wrapBusy(() => onEnable(extension.rootId, extension.extensionId))}
+                aria-label="Enable extension"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                Enable
+              </Button>
+            )}
+
+            {grantButton === "regrant" ? (
+              <Button
+                variant="default"
+                size="sm"
+                disabled={busy || inspectionOnly}
+                onClick={() =>
+                  wrapBusy(() =>
+                    onGrant(extension.rootId, extension.extensionId, buildGrantRecord()),
+                  )
+                }
+                aria-label="Re-grant pending permissions"
+              >
+                <ShieldCheck className="h-3.5 w-3.5" />
+                Re-grant pending
+              </Button>
+            ) : grantButton === "revoke" ? (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={busy || inspectionOnly}
+                onClick={() => wrapBusy(() => onRevoke(extension.rootId, extension.extensionId))}
+                aria-label="Revoke grant"
+              >
+                <ArrowDownCircle className="h-3.5 w-3.5" />
+                Revoke
+              </Button>
+            ) : (
+              <Button
+                variant="default"
+                size="sm"
+                disabled={busy || inspectionOnly}
+                onClick={() =>
+                  wrapBusy(() =>
+                    onGrant(extension.rootId, extension.extensionId, buildGrantRecord()),
+                  )
+                }
+                aria-label="Grant permissions"
+              >
+                <ShieldCheck className="h-3.5 w-3.5" />
+                Grant
+              </Button>
+            )}
+          </section>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export interface StaleRecordCardProps {
+  record: StaleRecord;
+  onForget: (rootId: string, extensionId: string) => void;
+  onKeep: () => void;
+}
+
+export const StaleRecordCard: React.FC<StaleRecordCardProps> = ({ record, onForget, onKeep }) => {
+  const [busy, setBusy] = useState(false);
+  return (
+    <div
+      className="border-warning/40 bg-warning/5 overflow-hidden rounded-md border"
+      data-testid={`stale-record-${record.extensionId}`}
+    >
+      <div className="px-3 py-2">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="text-foreground text-sm font-medium">{record.extensionId}</span>
+          <span className="text-muted font-mono text-xs">
+            {record.grant.approvedDistributionIdentity.name}@
+            {record.grant.approvedDistributionIdentity.version}
+          </span>
+          <StatusPill status="blocked" />
+          <span className="bg-warning/15 text-warning border-warning/40 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium tracking-wide uppercase">
+            Stale Record
+          </span>
+        </div>
+        <p className="text-muted mt-1 text-xs">
+          A Grant Record exists but the Extension is no longer present. Forget the record to clear
+          its grants, or keep it in case the Extension reappears.
+        </p>
+      </div>
+      <div className="border-border-light flex flex-wrap gap-2 border-t px-3 py-2">
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={busy}
+          onClick={() => {
+            setBusy(true);
+            try {
+              onForget(record.rootId, record.extensionId);
+            } finally {
+              setBusy(false);
+            }
+          }}
+          aria-label="Forget stale record"
+        >
+          <XCircle className="h-3.5 w-3.5" />
+          Forget
+        </Button>
+        <Button variant="outline" size="sm" onClick={onKeep} aria-label="Keep stale record">
+          <CheckCircle2 className="h-3.5 w-3.5" />
+          Keep
+        </Button>
+      </div>
+    </div>
+  );
+};

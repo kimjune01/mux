@@ -19,10 +19,16 @@ import { useAPI } from "@/browser/contexts/API";
 import { useCopyToClipboard } from "@/browser/hooks/useCopyToClipboard";
 import { isDesktopMode } from "@/browser/hooks/useDesktopTitlebar";
 import type * as extensionRegistrySchemas from "@/common/orpc/schemas/extensionRegistry";
+import { ExtensionCard, StaleRecordCard } from "./ExtensionCard";
 
 type RegistrySnapshot = z.infer<typeof extensionRegistrySchemas.RegistrySnapshotSchema>;
 type RootDiscoveryResult = z.infer<typeof extensionRegistrySchemas.RootDiscoveryResultSchema>;
 type RootKind = z.infer<typeof extensionRegistrySchemas.RootKindSchema>;
+type CalculatePermissionsResult = z.infer<
+  typeof extensionRegistrySchemas.CalculatePermissionsResultSchema
+>;
+type GrantRecord = z.infer<typeof extensionRegistrySchemas.GrantRecordSchema>;
+type StaleRecord = z.infer<typeof extensionRegistrySchemas.StaleRecordSchema>;
 
 const ROOT_DISPLAY_ORDER: readonly RootKind[] = ["bundled", "user-global", "project-local"];
 
@@ -84,55 +90,20 @@ function hasPendingPermissionDrift(snapshot: RegistrySnapshot | null): boolean {
   return false;
 }
 
-interface ExtensionRowProps {
-  extension: RootDiscoveryResult["extensions"][number];
-  inspectionOnly: boolean;
+interface ExtensionActionHandlers {
+  onReload: (rootId: string, extensionId: string) => void;
+  onEnable: (rootId: string, extensionId: string) => void;
+  onDisable: (rootId: string, extensionId: string) => void;
+  onGrant: (rootId: string, extensionId: string, grant: GrantRecord) => void;
+  onRevoke: (rootId: string, extensionId: string) => void;
 }
 
-const ExtensionRow: React.FC<ExtensionRowProps> = ({ extension, inspectionOnly }) => {
-  const errorCount = extension.diagnostics.filter((d) => d.severity === "error").length;
-  const warningCount = extension.diagnostics.filter((d) => d.severity === "warn").length;
-  const displayName = extension.manifest.displayName ?? extension.manifest.id;
-
-  return (
-    <div className="border-border-medium bg-background-secondary rounded-md border px-3 py-2">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <span className="text-foreground text-sm font-medium">{displayName}</span>
-            <span className="text-muted font-mono text-xs">{extension.packageVersion}</span>
-            {inspectionOnly && (
-              <span className="bg-background-tertiary text-muted rounded px-1.5 py-0.5 text-[10px] tracking-wide uppercase">
-                Inspection only
-              </span>
-            )}
-          </div>
-          <p className="text-muted mt-0.5 font-mono text-xs break-all">{extension.manifest.id}</p>
-        </div>
-        <div className="flex shrink-0 items-center gap-2 text-xs">
-          {errorCount > 0 && (
-            <span className="text-destructive flex items-center gap-1">
-              <XCircle className="h-3 w-3" />
-              {errorCount}
-            </span>
-          )}
-          {warningCount > 0 && (
-            <span className="text-warning flex items-center gap-1">
-              <AlertTriangle className="h-3 w-3" />
-              {warningCount}
-            </span>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-};
-
-interface RootSubsectionProps {
+interface RootSubsectionProps extends ExtensionActionHandlers {
   kind: RootKind;
   root: RootDiscoveryResult | null;
   isInitializing: boolean;
-  onReload: (rootId?: string) => void;
+  permissions: Record<string, CalculatePermissionsResult | undefined>;
+  onReloadRoot: (rootId?: string) => void;
   onInitializeUserRoot: () => void;
   onTrustRoot: (rootId: string) => void;
 }
@@ -141,9 +112,15 @@ const RootSubsection: React.FC<RootSubsectionProps> = ({
   kind,
   root,
   isInitializing,
-  onReload,
+  permissions,
+  onReloadRoot,
   onInitializeUserRoot,
   onTrustRoot,
+  onReload,
+  onEnable,
+  onDisable,
+  onGrant,
+  onRevoke,
 }) => {
   const [collapsed, setCollapsed] = useState(false);
 
@@ -201,7 +178,7 @@ const RootSubsection: React.FC<RootSubsectionProps> = ({
             root={root}
             isInitializing={isInitializing}
             onInitializeUserRoot={onInitializeUserRoot}
-            onReload={onReload}
+            onReload={onReloadRoot}
           />
 
           {extensions.length > 0 && (
@@ -212,10 +189,16 @@ const RootSubsection: React.FC<RootSubsectionProps> = ({
                 </p>
               )}
               {extensions.map((ext) => (
-                <ExtensionRow
+                <ExtensionCard
                   key={`${ext.rootId}:${ext.extensionId}`}
                   extension={ext}
+                  permissions={permissions[ext.extensionId] ?? null}
                   inspectionOnly={inspectionOnly}
+                  onReload={onReload}
+                  onEnable={onEnable}
+                  onDisable={onDisable}
+                  onGrant={onGrant}
+                  onRevoke={onRevoke}
                 />
               ))}
             </div>
@@ -410,6 +393,63 @@ export const ExtensionsSection: React.FC = () => {
     [api]
   );
 
+  // Per-extension action wrappers shared across cards. Each runs against the
+  // extensions IPC then triggers a refresh; failures surface in the section's
+  // action-error banner so a single card cannot swallow them silently.
+  const runExtensionAction = useCallback(
+    async (label: string, action: () => Promise<void>) => {
+      if (!api) return;
+      setActionError(null);
+      try {
+        await action();
+      } catch (err) {
+        setActionError(err instanceof Error ? err.message : `Failed to ${label}`);
+      }
+    },
+    [api]
+  );
+
+  const handleEnableExtension = useCallback(
+    (rootId: string, extensionId: string) =>
+      void runExtensionAction("enable extension", () =>
+        api!.extensions.enable({ rootId, extensionId })
+      ),
+    [api, runExtensionAction]
+  );
+  const handleDisableExtension = useCallback(
+    (rootId: string, extensionId: string) =>
+      void runExtensionAction("disable extension", () =>
+        api!.extensions.disable({ rootId, extensionId })
+      ),
+    [api, runExtensionAction]
+  );
+  const handleGrantExtension = useCallback(
+    (rootId: string, extensionId: string, grant: GrantRecord) =>
+      void runExtensionAction("grant extension", () =>
+        api!.extensions.grant({ rootId, extensionId, grant })
+      ),
+    [api, runExtensionAction]
+  );
+  const handleRevokeExtension = useCallback(
+    (rootId: string, extensionId: string) =>
+      void runExtensionAction("revoke extension grant", () =>
+        api!.extensions.revoke({ rootId, extensionId })
+      ),
+    [api, runExtensionAction]
+  );
+  const handleReloadExtension = useCallback(
+    (rootId: string, _extensionId: string) =>
+      void runExtensionAction("reload extension", () => api!.extensions.reload({ rootId })),
+    [api, runExtensionAction]
+  );
+  const handleForgetStale = useCallback(
+    (rootId: string, extensionId: string) =>
+      void runExtensionAction("forget stale record", () =>
+        api!.extensions.forgetStale({ rootId, extensionId })
+      ),
+    [api, runExtensionAction]
+  );
+
   const aggregate = useMemo(() => aggregateDiagnostics(snapshot), [snapshot]);
   const platformState = describePlatformState(snapshot);
   const driftPending = useMemo(() => hasPendingPermissionDrift(snapshot), [snapshot]);
@@ -509,9 +549,9 @@ export const ExtensionsSection: React.FC = () => {
             variant="outline"
             size="sm"
             onClick={() => {
-              // Drift review surfaces inside the per-extension cards rendered below;
-              // for now, scrolling to the top of the section is enough — US-022 will
-              // wire a dedicated review affordance once cards exist.
+              // Drift review surfaces inside per-extension cards (each card's
+              // "Re-grant pending" action). Scrolling to the cards list is the
+              // simplest jump-to affordance until a dedicated drift filter ships.
               const el = document.getElementById("extensions-roots-list");
               el?.scrollIntoView({ behavior: "smooth", block: "start" });
             }}
@@ -538,12 +578,38 @@ export const ExtensionsSection: React.FC = () => {
             kind={kind}
             root={findRoot(snapshot, kind)}
             isInitializing={isInitializing}
-            onReload={(rootId) => void handleReload(rootId)}
+            permissions={snapshot?.permissions ?? {}}
+            onReloadRoot={(rootId) => void handleReload(rootId)}
             onInitializeUserRoot={() => void handleInitializeUserRoot()}
             onTrustRoot={(rootId) => void handleTrustRoot(rootId)}
+            onReload={handleReloadExtension}
+            onEnable={handleEnableExtension}
+            onDisable={handleDisableExtension}
+            onGrant={handleGrantExtension}
+            onRevoke={handleRevokeExtension}
           />
         ))}
       </div>
+
+      {snapshot?.staleRecords && snapshot.staleRecords.length > 0 && (
+        <div className="space-y-2">
+          <h3 className="text-foreground text-sm font-semibold">Stale Records</h3>
+          <p className="text-muted text-xs">
+            Grant Records that no longer match a present Extension. Forget the record to clear its
+            grants, or keep it for the case where the Extension reappears.
+          </p>
+          <div className="space-y-2">
+            {snapshot.staleRecords.map((record: StaleRecord) => (
+              <StaleRecordCard
+                key={`${record.rootId}:${record.extensionId}`}
+                record={record}
+                onForget={handleForgetStale}
+                onKeep={() => undefined}
+              />
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 };
