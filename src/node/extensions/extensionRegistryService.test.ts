@@ -168,7 +168,7 @@ describe("ExtensionRegistry — capability vs inspection paths", () => {
             rootId: "bundled",
             rootKind: "bundled",
             isCore: true,
-            packageName: "@mux/extension-platform-demo",
+            packageName: "@coder/mux-extension-platform-demo",
             granted: true,
             activated: true,
             contributions: [{ type: "skills", id: "demo", activated: true }],
@@ -180,7 +180,7 @@ describe("ExtensionRegistry — capability vs inspection paths", () => {
     // Seed grant so calculator emits effective permission for skill.register.
     await env.globalState.setGrant("mux.platformdemo", {
       grantedPermissions: ["skill.register"],
-      approvedDistributionIdentity: { name: "@mux/extension-platform-demo", version: "0.1.0" },
+      approvedDistributionIdentity: { name: "@coder/mux-extension-platform-demo", version: "0.1.0" },
       requestedPermissionsHash: "abc",
     });
   });
@@ -257,7 +257,7 @@ describe("ExtensionRegistry — bundled policy auto-grant", () => {
                 rootId: bundledRoot.rootId,
                 rootKind: bundledRoot.kind,
                 isCore: true,
-                packageName: "@mux/extension-platform-demo",
+                packageName: "@coder/mux-extension-platform-demo",
                 enabled,
                 granted,
                 activated,
@@ -816,15 +816,15 @@ describe("ExtensionRegistry — discovers real extensions when wired to discover
         JSON.stringify({
           name: "mux-extension-root",
           version: "0.0.0",
-          dependencies: { "@mux/extension-platform-demo": "0.0.1" },
+          dependencies: { "@coder/mux-extension-platform-demo": "0.0.1" },
         })
       );
-      const demoPath = path.join(extensionsDir, "node_modules", "@mux", "extension-platform-demo");
+      const demoPath = path.join(extensionsDir, "node_modules", "@coder", "mux-extension-platform-demo");
       await fsp.mkdir(demoPath, { recursive: true });
       await fsp.writeFile(
         path.join(demoPath, "package.json"),
         JSON.stringify({
-          name: "@mux/extension-platform-demo",
+          name: "@coder/mux-extension-platform-demo",
           version: "0.1.0",
           mux: {
             manifestVersion: 1,
@@ -852,7 +852,7 @@ describe("ExtensionRegistry — discovers real extensions when wired to discover
         await env.globalState.setEnabled("mux.platformdemo", true);
         await env.globalState.setGrant("mux.platformdemo", {
           grantedPermissions: ["skill.register"],
-          approvedDistributionIdentity: { name: "@mux/extension-platform-demo", version: "0.1.0" },
+          approvedDistributionIdentity: { name: "@coder/mux-extension-platform-demo", version: "0.1.0" },
           requestedPermissionsHash: "hash",
         });
         await env.registry.reload();

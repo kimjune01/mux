@@ -127,7 +127,7 @@ identifiers.
   project-local root in your file manager so you can see the on-disk
   layout.
 - **Extension authoring quickstart** — see `docs/extensions/authoring.mdx`
-  for a copy-paste manifest plus the `@mux/extension-platform-demo` source
+  for a copy-paste manifest plus the `@coder/mux-extension-platform-demo` source
   alongside this skill.
 
 This Extension is **not Core**: you can disable it from the Extensions

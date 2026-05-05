@@ -207,8 +207,8 @@ async function assembleBundledExtensions(
         throw new Error(`Package at ${p.packageDir} has no name field in package.json`);
       }
       const tarball = await packPackage(p.packageDir, tarballDir);
-      // For scoped names like @mux/extension-platform-demo, target is
-      // <outDir>/node_modules/@mux/extension-platform-demo.
+      // For scoped names like @coder/mux-extension-platform-demo, target is
+      // <outDir>/node_modules/@coder/mux-extension-platform-demo.
       const targetDir = path.join(outDir, "node_modules", ...pkgName.split("/"));
       await mkdir(targetDir, { recursive: true });
       extractTarball(tarball, targetDir);

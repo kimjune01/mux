@@ -1,4 +1,4 @@
-# @mux/extension-platform-demo
+# @coder/mux-extension-platform-demo
 
 The **Platform Demo Extension** — the canonical reference implementation
 for the Mux Extension Platform.

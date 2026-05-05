@@ -83,7 +83,7 @@ describe("resolveBundledExtensionRoot — dev fixture filesystem", () => {
     await mkdir(demoDir, { recursive: true });
     await writeFile(
       path.join(demoDir, "package.json"),
-      JSON.stringify({ name: "@mux/extension-platform-demo", version: "0.0.1" })
+      JSON.stringify({ name: "@coder/mux-extension-platform-demo", version: "0.0.1" })
     );
 
     const result = resolveBundledExtensionRoot({
@@ -125,11 +125,11 @@ describe("resolveBundledExtensionRoot — packaged fixture filesystem", () => {
   test("returns a path that exists when the resources/extensions tree is assembled", async () => {
     const extensionsDir = path.join(tempDir, "extensions");
     const nodeModules = path.join(extensionsDir, "node_modules");
-    const demoDir = path.join(nodeModules, "@mux", "extension-platform-demo");
+    const demoDir = path.join(nodeModules, "@coder", "mux-extension-platform-demo");
     await mkdir(demoDir, { recursive: true });
     await writeFile(
       path.join(demoDir, "package.json"),
-      JSON.stringify({ name: "@mux/extension-platform-demo", version: "0.0.1" })
+      JSON.stringify({ name: "@coder/mux-extension-platform-demo", version: "0.0.1" })
     );
 
     const result = resolveBundledExtensionRoot({
@@ -142,7 +142,7 @@ describe("resolveBundledExtensionRoot — packaged fixture filesystem", () => {
     expect(await pathExists(result.path)).toBe(true);
     expect(
       await pathExists(
-        path.join(result.path, "node_modules", "@mux", "extension-platform-demo", "package.json")
+        path.join(result.path, "node_modules", "@coder", "mux-extension-platform-demo", "package.json")
       )
     ).toBe(true);
   });

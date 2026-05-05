@@ -1,5 +1,5 @@
 {
-  "name": "@mux/extension-platform-demo",
+  "name": "@coder/mux-extension-platform-demo",
   "version": "0.23.2",
   "private": true,
   "description": "Bundled Platform Demo Extension — canonical reference implementation for the Mux Extension Platform.",

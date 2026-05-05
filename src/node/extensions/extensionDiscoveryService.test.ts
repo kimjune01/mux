@@ -216,14 +216,14 @@ describe("discoverExtensions — bundled root with demo extension", () => {
     fs.rmSync(tempDir, { recursive: true, force: true });
   });
 
-  test("bundled root with @mux/extension-platform-demo discovers the demo skill", async () => {
+  test("bundled root with @coder/mux-extension-platform-demo discovers the demo skill", async () => {
     const extensionsDir = path.join(tempDir, "extensions");
-    await writeRootPackage(extensionsDir, { "@mux/extension-platform-demo": "0.0.1" });
-    const demoPath = path.join(extensionsDir, "node_modules", "@mux", "extension-platform-demo");
+    await writeRootPackage(extensionsDir, { "@coder/mux-extension-platform-demo": "0.0.1" });
+    const demoPath = path.join(extensionsDir, "node_modules", "@coder", "mux-extension-platform-demo");
     await writePackage(
       demoPath,
       {
-        name: "@mux/extension-platform-demo",
+        name: "@coder/mux-extension-platform-demo",
         mux: {
           manifestVersion: 1,
           id: "mux.platformdemo",
@@ -255,7 +255,7 @@ describe("discoverExtensions — bundled root with demo extension", () => {
     expect(ext).toMatchObject({
       extensionId: "mux.platformdemo",
       isCore: true,
-      packageName: "@mux/extension-platform-demo",
+      packageName: "@coder/mux-extension-platform-demo",
       packageVersion: "0.1.0",
       enabled: true,
     });
@@ -276,12 +276,12 @@ describe("discoverExtensions — bundled root with demo extension", () => {
 
   test("bundled root with grant runs Activation Discovery and reads SKILL.md", async () => {
     const extensionsDir = path.join(tempDir, "extensions");
-    await writeRootPackage(extensionsDir, { "@mux/extension-platform-demo": "0.0.1" });
-    const demoPath = path.join(extensionsDir, "node_modules", "@mux", "extension-platform-demo");
+    await writeRootPackage(extensionsDir, { "@coder/mux-extension-platform-demo": "0.0.1" });
+    const demoPath = path.join(extensionsDir, "node_modules", "@coder", "mux-extension-platform-demo");
     await writePackage(
       demoPath,
       {
-        name: "@mux/extension-platform-demo",
+        name: "@coder/mux-extension-platform-demo",
         mux: {
           manifestVersion: 1,
           id: "mux.platformdemo",

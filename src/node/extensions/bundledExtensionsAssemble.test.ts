@@ -14,7 +14,7 @@ import { discoverExtensions, type ExtensionRootDescriptor } from "./extensionDis
 // (no import.meta.dir).
 const REPO_ROOT = process.cwd();
 const ASSEMBLE_SCRIPT = path.join(REPO_ROOT, "scripts", "bundled-extensions.ts");
-const DEMO_PKG_NAME = "@mux/extension-platform-demo";
+const DEMO_PKG_NAME = "@coder/mux-extension-platform-demo";
 const DEMO_EXTENSION_ID = "mux.platformdemo";
 
 async function pathExists(p: string): Promise<boolean> {
@@ -48,9 +48,9 @@ describe("bundled-extensions-assemble", () => {
     });
     expect(result.status).toBe(0);
 
-    // Tree shape: <out>/package.json + <out>/node_modules/@mux/extension-platform-demo/{package.json,SKILL.md}
+    // Tree shape: <out>/package.json + <out>/node_modules/@coder/mux-extension-platform-demo/{package.json,SKILL.md}
     expect(await pathExists(path.join(outDir, "package.json"))).toBe(true);
-    const demoPkgDir = path.join(outDir, "node_modules", "@mux", "extension-platform-demo");
+    const demoPkgDir = path.join(outDir, "node_modules", "@coder", "mux-extension-platform-demo");
     expect(await pathExists(path.join(demoPkgDir, "package.json"))).toBe(true);
     expect(await pathExists(path.join(demoPkgDir, "SKILL.md"))).toBe(true);
 

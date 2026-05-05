@@ -3325,7 +3325,7 @@ export const BUILTIN_SKILL_FILES: Record<string, Record<string, string>> = {
       "the v1 manifest is purely declarative.",
       "",
       "The bundled",
-      "[`@mux/extension-platform-demo`](https://github.com/coder/mux/tree/main/packages/mux-extension-platform-demo)",
+      "[`@coder/mux-extension-platform-demo`](https://github.com/coder/mux/tree/main/packages/mux-extension-platform-demo)",
       "package is the canonical reference implementation. This page mirrors",
       "its layout step-by-step, then catalogs every field the Manifest",
       "Validator accepts.",
