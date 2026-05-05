@@ -73,12 +73,6 @@ const BASE_SECTIONS: SettingsSection[] = [
     component: MCPSettingsSection,
   },
   {
-    id: "extensions",
-    label: "Extensions",
-    icon: <Puzzle className="h-4 w-4" />,
-    component: ExtensionsSection,
-  },
-  {
     id: "secrets",
     label: "Secrets",
     icon: <Lock className="h-4 w-4" />,
@@ -132,6 +126,7 @@ export function SettingsPage(props: SettingsPageProps) {
   const onboardingPause = useOnboardingPause();
   const governorEnabled = useExperimentValue(EXPERIMENT_IDS.MUX_GOVERNOR);
   const workspaceHeartbeatsEnabled = useExperimentValue(EXPERIMENT_IDS.WORKSPACE_HEARTBEATS);
+  const extensionsPlatformEnabled = useExperimentValue(EXPERIMENT_IDS.EXTENSION_PLATFORM);
 
   // Keep routing on a valid section when an experiment-gated section is disabled.
   useEffect(() => {
@@ -141,7 +136,16 @@ export function SettingsPage(props: SettingsPageProps) {
     if (!workspaceHeartbeatsEnabled && activeSection === "heartbeat") {
       setActiveSection(BASE_SECTIONS[0]?.id ?? "general");
     }
-  }, [activeSection, setActiveSection, governorEnabled, workspaceHeartbeatsEnabled]);
+    if (!extensionsPlatformEnabled && activeSection === "extensions") {
+      setActiveSection(BASE_SECTIONS[0]?.id ?? "general");
+    }
+  }, [
+    activeSection,
+    setActiveSection,
+    governorEnabled,
+    workspaceHeartbeatsEnabled,
+    extensionsPlatformEnabled,
+  ]);
 
   // Close settings on Escape. Uses bubble phase so inner surfaces (Select dropdowns,
   // Popover, Dialog) that call stopPropagation/preventDefault on Escape get first
@@ -161,6 +165,22 @@ export function SettingsPage(props: SettingsPageProps) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [close]);
   let sections: SettingsSection[] = BASE_SECTIONS;
+  if (extensionsPlatformEnabled) {
+    // Insert Extensions between MCP and Secrets to preserve the original
+    // adjacency for users with the platform on (the default).
+    const mcpIndex = sections.findIndex((s) => s.id === "mcp");
+    const insertAt = mcpIndex >= 0 ? mcpIndex + 1 : sections.length;
+    sections = [
+      ...sections.slice(0, insertAt),
+      {
+        id: "extensions",
+        label: "Extensions",
+        icon: <Puzzle className="h-4 w-4" />,
+        component: ExtensionsSection,
+      },
+      ...sections.slice(insertAt),
+    ];
+  }
   if (governorEnabled) {
     sections = [
       ...sections,

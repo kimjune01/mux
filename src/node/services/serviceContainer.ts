@@ -67,6 +67,8 @@ import { ServerAuthService } from "@/node/services/serverAuthService";
 import { DesktopBridgeServer } from "@/node/services/desktop/DesktopBridgeServer";
 import { DesktopSessionManager } from "@/node/services/desktop/DesktopSessionManager";
 import { DesktopTokenManager } from "@/node/services/desktop/DesktopTokenManager";
+import { detectBundledExtensionRoot } from "@/node/extensions/bundledExtensionRootResolver";
+import type { ExtensionRootDescriptor } from "@/node/extensions/extensionDiscoveryService";
 import { ExtensionRegistry } from "@/node/extensions/extensionRegistryService";
 import { GlobalExtensionStateService } from "@/node/extensions/globalExtensionStateService";
 import { ProjectExtensionStateService } from "@/node/extensions/projectExtensionStateService";
@@ -293,12 +295,31 @@ export class ServiceContainer {
 
     this.serverAuthService = new ServerAuthService(config);
 
-    // Extension Registry: root resolution + discovery wiring is owned by a
-    // separate task, so the registry starts with an empty roots set. The IPC
-    // layer is fully exercised either way; once the resolver lands, only the
-    // `roots` callback changes.
+    // Bundled root only in v1: user-global + project-local roots land in
+    // future stories. The resolver returns an absolute path that is valid in
+    // both dev and packaged Electron modes. In dev we prefer the assembled
+    // tree at <repo>/build/extensions (produced by `make bundled-extensions-
+    // assemble`) because Discovery expects a node-resolvable root with a
+    // top-level package.json + node_modules; falling back to the dev path
+    // otherwise so tests with custom layouts still work.
+    const resolvedBundledRoot = (() => {
+      try {
+        const resolved = detectBundledExtensionRoot();
+        if (resolved.mode === "dev") {
+          const assembled = path.join(process.cwd(), "build", "extensions");
+          return { ...resolved, path: assembled };
+        }
+        return resolved;
+      } catch {
+        return null;
+      }
+    })();
+    const productionRoots: readonly ExtensionRootDescriptor[] = resolvedBundledRoot
+      ? [{ rootId: "bundled", kind: "bundled", path: resolvedBundledRoot.path }]
+      : [];
+
     this.extensionRegistry = new ExtensionRegistry({
-      roots: () => [],
+      roots: () => productionRoots,
       globalState: new GlobalExtensionStateService(config),
       projectState: new ProjectExtensionStateService(),
       // EXTENSION_PLATFORM kill switch: disabled when either the local
@@ -437,6 +458,16 @@ export class ServiceContainer {
     await recordStep("policyService.initialize", () => this.policyService.initialize());
 
     await recordStep("experimentsService.initialize", () => this.experimentsService.initialize());
+
+    // Trigger an initial Extension discovery so the Settings UI renders the
+    // bundled root + demo extension on first paint instead of hanging on
+    // "Loading…". Run in the background; failures surface as root-level
+    // diagnostics on the snapshot, never as startup crashes (kill switch
+    // short-circuits to an empty snapshot when EXTENSION_PLATFORM is off).
+    void this.extensionRegistry.reload().catch((error: unknown) => {
+      log.warn("Initial extension registry reload failed", { error });
+    });
+
     // Kick off non-task chat restart recovery eagerly; task workspaces recover in TaskService.initialize().
     await recordStep("workspaceService.initialize", () => this.workspaceService.initialize());
     await recordStep("taskService.initialize", () => this.taskService.initialize());
