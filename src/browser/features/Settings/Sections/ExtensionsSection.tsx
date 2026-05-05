@@ -690,6 +690,12 @@ export const ExtensionsSection: React.FC = () => {
           extensionId: target.extension.extensionId,
         });
       }
+      // `manifest.requestedPermissions` already carries the normalized set
+      // (operational + inferred registration) per ManifestValidator, so this
+      // is the correct grant payload. The backend recomputes
+      // `requestedPermissionsHash` against the live manifest in setGrant —
+      // see the comment there — so the placeholder we send is overwritten
+      // before persistence and drift detection stays correct.
       await api.extensions.grant({
         rootId: target.extension.rootId,
         extensionId: target.extension.extensionId,

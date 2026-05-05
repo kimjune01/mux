@@ -344,7 +344,15 @@ describe("extensions IPC — enable / disable / grant / revoke", () => {
       extensionId: "author.skill",
       grant: SAMPLE_GRANT,
     });
-    expect(env.globalState.load().state.extensions["author.skill"]?.grant).toEqual(SAMPLE_GRANT);
+    const persisted = env.globalState.load().state.extensions["author.skill"]?.grant;
+    // Registry rewrites `requestedPermissionsHash` from the live manifest so
+    // drift detection works correctly; assert everything except the hash and
+    // verify the hash is a canonical SHA-256 instead.
+    expect(persisted).toMatchObject({
+      grantedPermissions: SAMPLE_GRANT.grantedPermissions,
+      approvedDistributionIdentity: SAMPLE_GRANT.approvedDistributionIdentity,
+    });
+    expect(persisted?.requestedPermissionsHash).toMatch(/^[0-9a-f]{64}$/);
 
     await client.extensions.revoke({ rootId: "user-global", extensionId: "author.skill" });
     expect(env.globalState.load().state.extensions["author.skill"]?.grant).toBeUndefined();
@@ -419,7 +427,12 @@ describe("extensions IPC — project-local routing", () => {
     });
 
     const projectState = await env.projectState.load(projectPath);
-    expect(projectState.state.extensions["author.skill"]?.grant).toEqual(SAMPLE_GRANT);
+    const persisted = projectState.state.extensions["author.skill"]?.grant;
+    expect(persisted).toMatchObject({
+      grantedPermissions: SAMPLE_GRANT.grantedPermissions,
+      approvedDistributionIdentity: SAMPLE_GRANT.approvedDistributionIdentity,
+    });
+    expect(persisted?.requestedPermissionsHash).toMatch(/^[0-9a-f]{64}$/);
   });
 });
 

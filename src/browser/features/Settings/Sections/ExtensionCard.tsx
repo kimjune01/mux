@@ -530,10 +530,9 @@ export const ExtensionCard: React.FC<ExtensionCardProps> = ({
         name: extension.packageName,
         version: extension.packageVersion,
       },
-      // The backend recomputes the canonical hash from grantedPermissions; the
-      // UI stores its best guess so an offline replay still matches when the
-      // permissions list is unchanged. The empty string is acceptable because
-      // the backend is authoritative.
+      // ExtensionRegistry.setGrant overwrites this with a canonical SHA-256
+      // of the live manifest's normalized requestedPermissions before
+      // persistence, so the placeholder is irrelevant on the wire.
       requestedPermissionsHash: "",
     };
   }, [extension]);
