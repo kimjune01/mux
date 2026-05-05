@@ -80,7 +80,7 @@ export interface TabConfig {
 
 /** Static tab configurations (non-terminal tabs) */
 export const TAB_CONFIGS: Record<
-  "costs" | "review" | "desktop" | "browser" | "output" | "debug",
+  "costs" | "review" | "goal" | "desktop" | "browser" | "output" | "debug",
   TabConfig
 > = {
   costs: {
@@ -90,6 +90,11 @@ export const TAB_CONFIGS: Record<
   review: {
     name: "Review",
     contentClassName: "overflow-y-auto p-0",
+  },
+  goal: {
+    name: "Goal",
+    contentClassName: "overflow-y-auto p-0",
+    featureFlag: EXPERIMENT_IDS.GOALS,
   },
   desktop: {
     name: "Desktop",
@@ -124,6 +129,7 @@ export function getTabConfig(tab: TabType): TabConfig {
   if (
     tab === "costs" ||
     tab === "review" ||
+    tab === "goal" ||
     tab === "desktop" ||
     tab === "browser" ||
     tab === "output" ||

@@ -1,6 +1,7 @@
 export const RIGHT_SIDEBAR_TABS = [
   "costs",
   "review",
+  "goal",
   "terminal",
   "desktop",
   "browser",
