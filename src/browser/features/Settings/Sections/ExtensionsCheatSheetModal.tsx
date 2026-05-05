@@ -48,7 +48,7 @@ export const ExtensionsCheatSheetModal: React.FC<ExtensionsCheatSheetModalProps>
         className="absolute inset-0 bg-black/50"
         onClick={onClose}
       />
-      <div className="bg-background-primary border-border-medium relative z-10 mx-4 w-full max-w-md rounded-md border p-4 shadow-xl">
+      <div className="bg-background-secondary border-border-medium relative z-10 mx-4 w-full max-w-md rounded-md border p-4 shadow-xl">
         <div className="flex items-start justify-between gap-2">
           <h3 id="extensions-cheatsheet-title" className="text-foreground text-sm font-semibold">
             Extensions keyboard shortcuts
