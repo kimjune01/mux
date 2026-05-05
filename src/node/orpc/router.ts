@@ -1497,7 +1497,9 @@ export const router = (authToken?: string) => {
             await context.aiService.waitForInit(input.workspaceId);
           }
           const { runtime, discoveryPath } = await resolveAgentDiscoveryContext(context, input);
-          return discoverAgentSkills(runtime, discoveryPath);
+          return discoverAgentSkills(runtime, discoveryPath, {
+            extensionSkills: context.extensionRegistry.getSkillSources(),
+          });
         }),
       listDiagnostics: t
         .input(schemas.agentSkills.listDiagnostics.input)
@@ -1508,7 +1510,9 @@ export const router = (authToken?: string) => {
             await context.aiService.waitForInit(input.workspaceId);
           }
           const { runtime, discoveryPath } = await resolveAgentDiscoveryContext(context, input);
-          return discoverAgentSkillsDiagnostics(runtime, discoveryPath);
+          return discoverAgentSkillsDiagnostics(runtime, discoveryPath, {
+            extensionSkills: context.extensionRegistry.getSkillSources(),
+          });
         }),
       get: t
         .input(schemas.agentSkills.get.input)
@@ -1519,7 +1523,9 @@ export const router = (authToken?: string) => {
             await context.aiService.waitForInit(input.workspaceId);
           }
           const { runtime, discoveryPath } = await resolveAgentDiscoveryContext(context, input);
-          const result = await readAgentSkill(runtime, discoveryPath, input.skillName);
+          const result = await readAgentSkill(runtime, discoveryPath, input.skillName, {
+            extensionSkills: context.extensionRegistry.getSkillSources(),
+          });
           return result.package;
         }),
     },

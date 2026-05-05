@@ -583,6 +583,92 @@ describe("agentSkillsService", () => {
     expect(resolved.skillDir).toBe("<built-in:mux-docs>");
   });
 
+  test("extension-contributed skills appear in discovery and resolve via readAgentSkill", async () => {
+    using project = new DisposableTempDir("agent-skills-project");
+    using global = new DisposableTempDir("agent-skills-global");
+    using extPkg = new DisposableTempDir("agent-skills-ext");
+
+    const projectSkillsRoot = path.join(project.path, ".mux", "skills");
+    const globalSkillsRoot = global.path;
+    const roots = { projectRoot: projectSkillsRoot, globalRoot: globalSkillsRoot };
+    const runtime = new LocalRuntime(project.path);
+
+    // The body lives at packagePath/SKILL.md — exactly what
+    // ExtensionRegistry.getSkillSources() returns.
+    const bodyPath = path.join(extPkg.path, "SKILL.md");
+    await fs.writeFile(
+      bodyPath,
+      `---
+name: mux-extensions
+description: Demo extension skill
+---
+Body content from extension
+`,
+      "utf-8"
+    );
+
+    const extensionSkills = [
+      {
+        name: "mux-extensions",
+        description: "Demo extension skill",
+        advertise: true,
+        bodyAbsolutePath: bodyPath,
+      },
+    ];
+
+    const skills = await discoverAgentSkills(runtime, project.path, { roots, extensionSkills });
+    const found = skills.find((s) => s.name === "mux-extensions");
+    expect(found).toBeDefined();
+    expect(found!.scope).toBe("extension");
+
+    const name = SkillNameSchema.parse("mux-extensions");
+    const resolved = await readAgentSkill(runtime, project.path, name, { roots, extensionSkills });
+    expect(resolved.package.scope).toBe("extension");
+    expect(resolved.package.frontmatter.name).toBe("mux-extensions");
+    expect(resolved.package.body).toContain("Body content from extension");
+  });
+
+  test("project skills shadow extension skills of the same name", async () => {
+    using project = new DisposableTempDir("agent-skills-project");
+    using global = new DisposableTempDir("agent-skills-global");
+    using extPkg = new DisposableTempDir("agent-skills-ext");
+
+    const projectSkillsRoot = path.join(project.path, ".mux", "skills");
+    const globalSkillsRoot = global.path;
+    const roots = { projectRoot: projectSkillsRoot, globalRoot: globalSkillsRoot };
+    const runtime = new LocalRuntime(project.path);
+
+    await writeSkill(projectSkillsRoot, "shared-name", "from project");
+    const bodyPath = path.join(extPkg.path, "SKILL.md");
+    await fs.writeFile(
+      bodyPath,
+      `---
+name: shared-name
+description: from extension
+---
+ext body
+`,
+      "utf-8"
+    );
+
+    const extensionSkills = [
+      {
+        name: "shared-name",
+        description: "from extension",
+        advertise: true,
+        bodyAbsolutePath: bodyPath,
+      },
+    ];
+
+    const skills = await discoverAgentSkills(runtime, project.path, { roots, extensionSkills });
+    const sharedName = skills.find((s) => s.name === "shared-name");
+    // Project precedence > extension precedence (PRD: project > global >
+    // extension > built-in). The user's own `<workspace>/.mux/skills` always
+    // wins so installing an extension can't silently rewrite a hand-edited
+    // skill.
+    expect(sharedName?.scope).toBe("project");
+  });
+
   test("project/global skills override built-in skills", async () => {
     using project = new DisposableTempDir("agent-skills-project");
     using global = new DisposableTempDir("agent-skills-global");

@@ -1,3 +1,8 @@
+---
+name: mux-extensions
+description: Explains how the Mux Extension Platform works — roots, trust, enable, grants, contributions, and the kill switch — from inside Mux.
+---
+
 # mux-extensions
 
 A guide to the Mux Extension Platform — what an Extension is, where it lives,

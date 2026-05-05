@@ -284,6 +284,20 @@ async function readSkillDescriptorFromDir(
   }
 }
 
+// Resolved skill sources contributed by Mux Extensions (PRD §Skills
+// capability-consumed). The router supplies these from
+// `extensionRegistry.getSkillSources()`; tests can omit them. Names that
+// collide with project / global skills are shadowed by user-authored skills,
+// which keeps an installed extension from silently overriding a hand-edited
+// `~/.mux/skills/<name>/SKILL.md` (precedence is project > global > extension
+// > built-in). Body files are read from the host filesystem at request time.
+export interface ExtensionSkillSource {
+  name: string;
+  description: string;
+  advertise: boolean;
+  bodyAbsolutePath: string;
+}
+
 export async function discoverAgentSkills(
   runtime: Runtime,
   workspacePath: string,
@@ -292,6 +306,7 @@ export async function discoverAgentSkills(
     containment?: ProjectSkillContainment;
     projectContainmentRoot?: string | null;
     dedupeByName?: boolean;
+    extensionSkills?: readonly ExtensionSkillSource[];
   }
 ): Promise<AgentSkillDescriptor[]> {
   if (!workspacePath) {
@@ -375,9 +390,38 @@ export async function discoverAgentSkills(
     }
   }
 
+  // Extensions sit between user-authored (project/global) and built-in: a
+  // project skill can shadow an extension skill of the same name (so users
+  // keep editorial control), and an extension can shadow a built-in.
+  for (const ext of options?.extensionSkills ?? []) {
+    const parsed = SkillNameSchema.safeParse(ext.name);
+    if (!parsed.success) {
+      log.warn(`Skipping invalid extension skill name '${ext.name}'`);
+      continue;
+    }
+    const descriptor: AgentSkillDescriptor = {
+      name: parsed.data,
+      description: ext.description || ext.name,
+      scope: "extension",
+      advertise: ext.advertise,
+    };
+    const validated = AgentSkillDescriptorSchema.safeParse(descriptor);
+    if (!validated.success) {
+      log.warn(`Invalid extension skill descriptor '${ext.name}': ${validated.error.message}`);
+      continue;
+    }
+    if (dedupeByName) {
+      if (!byName.has(validated.data.name)) {
+        byName.set(validated.data.name, validated.data);
+      }
+      continue;
+    }
+    discoveredSkills.push(validated.data);
+  }
+
   for (const builtIn of getBuiltInSkillDescriptors()) {
     if (dedupeByName) {
-      // Built-ins are lowest precedence and are omitted when overridden by project/global skills.
+      // Built-ins are lowest precedence and are omitted when overridden by project/global/extension skills.
       if (!byName.has(builtIn.name)) {
         byName.set(builtIn.name, builtIn);
       }
@@ -403,6 +447,7 @@ export async function discoverAgentSkillsDiagnostics(
     roots?: AgentSkillsRoots;
     containment?: ProjectSkillContainment;
     projectContainmentRoot?: string | null;
+    extensionSkills?: readonly ExtensionSkillSource[];
   }
 ): Promise<DiscoverAgentSkillsDiagnosticsResult> {
   if (!workspacePath) {
@@ -495,7 +540,21 @@ export async function discoverAgentSkillsDiagnostics(
     }
   }
 
-  // Add built-in skills (lowest precedence - only if not overridden by project/global)
+  for (const ext of options?.extensionSkills ?? []) {
+    const parsed = SkillNameSchema.safeParse(ext.name);
+    if (!parsed.success) continue;
+    if (byName.has(parsed.data)) continue;
+    const descriptor: AgentSkillDescriptor = {
+      name: parsed.data,
+      description: ext.description || ext.name,
+      scope: "extension",
+      advertise: ext.advertise,
+    };
+    const validated = AgentSkillDescriptorSchema.safeParse(descriptor);
+    if (validated.success) byName.set(validated.data.name, validated.data);
+  }
+
+  // Add built-in skills (lowest precedence - only if not overridden by project/global/extension)
   for (const builtIn of getBuiltInSkillDescriptors()) {
     if (!byName.has(builtIn.name)) {
       byName.set(builtIn.name, builtIn);
@@ -507,7 +566,8 @@ export async function discoverAgentSkillsDiagnostics(
   const scopeOrder: Readonly<Record<AgentSkillScope, number>> = {
     project: 0,
     global: 1,
-    "built-in": 2,
+    extension: 2,
+    "built-in": 3,
   };
 
   invalidSkills.sort((a, b) => {
@@ -582,6 +642,7 @@ export async function readAgentSkill(
     roots?: AgentSkillsRoots;
     containment?: ProjectSkillContainment;
     projectContainmentRoot?: string | null;
+    extensionSkills?: readonly ExtensionSkillSource[];
   }
 ): Promise<ResolvedAgentSkill> {
   if (!workspacePath) {
@@ -633,6 +694,38 @@ export async function readAgentSkill(
     } catch {
       continue;
     }
+  }
+
+  // Extension-contributed skills sit between user-authored and built-in:
+  // checked only after no project/global skill of the same name resolved.
+  // The body lives on the host filesystem (extensions live alongside the
+  // app, not inside the workspace runtime), so we read it directly via
+  // node:fs and bypass the workspace runtime's containment rules.
+  const extensionSkill = (options?.extensionSkills ?? []).find((s) => s.name === name);
+  if (extensionSkill) {
+    const content = await fs.readFile(extensionSkill.bodyAbsolutePath, "utf8");
+    const parsed = parseSkillMarkdown({
+      content,
+      byteSize: Buffer.byteLength(content, "utf8"),
+      directoryName: name,
+    });
+    const pkg: AgentSkillPackage = {
+      scope: "extension",
+      directoryName: name,
+      frontmatter: parsed.frontmatter,
+      body: parsed.body,
+    };
+    const validated = AgentSkillPackageSchema.safeParse(pkg);
+    if (!validated.success) {
+      throw new Error(
+        `Invalid extension skill package for '${name}': ${validated.error.message}`
+      );
+    }
+    return {
+      package: validated.data,
+      skillDir: `<extension:${name}>`,
+      sourceRuntime: null,
+    };
   }
 
   // Check built-in skills as fallback
