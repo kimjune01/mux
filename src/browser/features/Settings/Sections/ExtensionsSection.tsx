@@ -882,9 +882,12 @@ export const ExtensionsSection: React.FC = () => {
             aria-label="Show extensions cheat sheet"
           >
             <Keyboard className="h-3.5 w-3.5" />
-            <span className="text-muted text-xs">
+            {/* Match the kbd styling inside ExtensionsCheatSheetModal so the
+                trigger reads as the same hotkey users see in the cheat sheet,
+                instead of low-contrast plain text on a transparent button. */}
+            <kbd className="bg-background-secondary text-foreground border-border-medium rounded border px-2 py-0.5 font-mono text-[11px]">
               {formatKeybind(KEYBINDS.EXTENSIONS_CHEATSHEET)}
-            </span>
+            </kbd>
           </Button>
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
