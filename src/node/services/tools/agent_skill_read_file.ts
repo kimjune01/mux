@@ -138,6 +138,7 @@ export const createAgentSkillReadFileTool: ToolFactory = (config: ToolConfigurat
           {
             roots: skillCtx.roots,
             containment: skillCtx.containment,
+            extensionSkills: config.extensionSkills,
           }
         );
 

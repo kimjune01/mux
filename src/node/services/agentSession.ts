@@ -121,7 +121,10 @@ import {
   isNonRetryableStreamError,
 } from "@/common/utils/messages/retryEligibility";
 import { createDisplayUsage } from "@/common/utils/tokens/displayUsage";
-import { readAgentSkill } from "@/node/services/agentSkills/agentSkillsService";
+import {
+  readAgentSkill,
+  type ExtensionSkillSource,
+} from "@/node/services/agentSkills/agentSkillsService";
 import {
   createLoadedSkillSnapshot,
   extractLoadedSkillSnapshotsFromMessages,
@@ -299,6 +302,12 @@ interface AgentSessionOptions {
   onCompactionComplete?: () => void;
   /** Called when post-compaction context state may have changed (plan/file edits) */
   onPostCompactionStateChange?: () => void;
+  /**
+   * Resolves the live Extension Snapshot's skill contributions so slash-skill
+   * dispatch can read extension-provided SKILL.md bodies. Re-evaluated on every
+   * lookup so kill-switch flips and reload events take effect immediately.
+   */
+  getExtensionSkillSources?: () => readonly ExtensionSkillSource[];
 }
 
 enum TurnPhase {
@@ -320,6 +329,7 @@ export class AgentSession {
   private readonly keepBackgroundProcesses: boolean;
   private readonly onCompactionComplete?: () => void;
   private readonly onPostCompactionStateChange?: () => void;
+  private readonly getExtensionSkillSources?: () => readonly ExtensionSkillSource[];
   private readonly emitter = new EventEmitter();
   private readonly aiListeners: Array<{ event: string; handler: (...args: unknown[]) => void }> =
     [];
@@ -477,6 +487,7 @@ export class AgentSession {
       keepBackgroundProcesses,
       onCompactionComplete,
       onPostCompactionStateChange,
+      getExtensionSkillSources,
     } = options;
 
     assert(typeof workspaceId === "string", "workspaceId must be a string");
@@ -492,6 +503,7 @@ export class AgentSession {
     this.keepBackgroundProcesses = keepBackgroundProcesses ?? false;
     this.onCompactionComplete = onCompactionComplete;
     this.onPostCompactionStateChange = onPostCompactionStateChange;
+    this.getExtensionSkillSources = getExtensionSkillSources;
 
     this.compactionHandler = new CompactionHandler({
       workspaceId: this.workspaceId,
@@ -5255,7 +5267,13 @@ export class AgentSession {
 
       let resolved: Awaited<ReturnType<typeof readAgentSkill>>;
       try {
-        resolved = await readAgentSkill(runtime, skillDiscoveryPath, parsedName.data);
+        // Inject the live extension skill sources so /skill-name dispatch
+        // resolves bundled / user-global / project-local extension skills,
+        // not just project + global + built-in. The list is re-evaluated on
+        // every call so kill-switch flips and reloads take effect immediately.
+        resolved = await readAgentSkill(runtime, skillDiscoveryPath, parsedName.data, {
+          extensionSkills: this.getExtensionSkillSources?.(),
+        });
       } catch (error) {
         if (ref.source === "slash") {
           throw error;

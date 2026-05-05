@@ -140,6 +140,19 @@ export interface ToolConfiguration {
   availableSubagents?: AgentDefinitionDescriptor[];
   /** Available skills for the agent_skill_read tool description (dynamic context) */
   availableSkills?: AgentSkillDescriptor[];
+  /**
+   * Resolved Extension-contributed skill sources (PRD §Skills capability-consumed).
+   * Threaded through to agent_skill_read / agent_skill_read_file so the model
+   * can invoke extension skills the same way it invokes project / global / built-in
+   * skills. Shape mirrors `ExtensionSkillSource` in agentSkillsService.ts —
+   * inlined here to avoid importing a node:fs-using module from common/.
+   */
+  extensionSkills?: Array<{
+    name: string;
+    description: string;
+    advertise: boolean;
+    bodyAbsolutePath: string;
+  }>;
   /** Whether the project is trusted for hook/script execution */
   trusted?: boolean;
   /** Analytics service for raw SQL queries against DuckDB analytics data */

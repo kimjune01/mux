@@ -271,6 +271,16 @@ function derivePromptCacheScope(metadata: WorkspaceMetadata): string {
   return `${metadata.projectName}-${uniqueSuffix([metadata.projectPath])}`;
 }
 
+// Shape of an Extension-contributed skill source as the tool layer needs it.
+// Mirrors `ExtensionSkillSource` in agentSkillsService.ts but kept structural
+// here so aiService doesn't pull in node:fs from common-side files.
+interface ExtensionSkillSourceShape {
+  name: string;
+  description: string;
+  advertise: boolean;
+  bodyAbsolutePath: string;
+}
+
 export class AIService extends EventEmitter {
   private readonly streamManager: StreamManager;
   private readonly historyService: HistoryService;
@@ -376,6 +386,18 @@ export class AIService extends EventEmitter {
   setMCPServerManager(manager: MCPServerManager): void {
     this.mcpServerManager = manager;
     this.streamManager.setMCPServerManager(manager);
+  }
+
+  // Resolves the live Extension Snapshot's skill contributions for the
+  // tool layer (agent_skill_read / agent_skill_read_file). Set after
+  // construction by ServiceContainer; re-evaluated per stream so kill-switch
+  // flips and reload events take effect immediately.
+  private getExtensionSkillSources?: () => readonly ExtensionSkillSourceShape[];
+
+  setExtensionSkillSourcesProvider(
+    provider: (() => readonly ExtensionSkillSourceShape[]) | undefined
+  ): void {
+    this.getExtensionSkillSources = provider;
   }
 
   setTaskService(taskService: TaskService): void {
@@ -1578,6 +1600,12 @@ export class AIService extends EventEmitter {
           // Dynamic context for tool descriptions (moved from system prompt for better model attention)
           availableSubagents: agentDefinitions,
           availableSkills,
+          // Mirrors agentSession's slash-skill dispatch: the model's
+          // agent_skill_read tool needs the same extension-skill list so
+          // /skill-name and tool-call resolution stay in sync.
+          extensionSkills: this.getExtensionSkillSources
+            ? Array.from(this.getExtensionSkillSources())
+            : undefined,
           // Trust gating: only run hooks/scripts when the full shared workspace runtime is trusted.
           trusted: sharedExecutionTrusted,
         },

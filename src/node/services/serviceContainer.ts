@@ -331,6 +331,14 @@ export class ServiceContainer {
         this.policyService.isExtensionPlatformAllowed(),
     });
 
+    // Wire the live registry into AgentSession's slash-skill dispatch and
+    // the model's tool layer (agent_skill_read / agent_skill_read_file).
+    // Re-evaluated per call so kill-switch flips and reload events take
+    // effect immediately without rebuilding sessions.
+    const getExtensionSkillSources = () => this.extensionRegistry.getSkillSources();
+    this.workspaceService.setExtensionSkillSourcesProvider(getExtensionSkillSources);
+    this.aiService.setExtensionSkillSourcesProvider(getExtensionSkillSources);
+
     const workspaceLifecycleHooks = new WorkspaceLifecycleHooks();
     const worktreeArchiveSnapshotService = new WorktreeArchiveSnapshotService(this.config);
     this.workspaceService.setWorktreeArchiveSnapshotService(worktreeArchiveSnapshotService);
