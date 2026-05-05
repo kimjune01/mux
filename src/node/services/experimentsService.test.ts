@@ -233,4 +233,25 @@ describe("ExperimentsService", () => {
 
     expect(service.isExperimentEnabled(EXPERIMENT_IDS.PROGRAMMATIC_TOOL_CALLING)).toBe(false);
   });
+
+  // EXTENSION_PLATFORM is enabledByDefault:true and acts as a kill switch.
+  // Without this fallback, dev-server / MUX_E2E builds (telemetry off) would
+  // ship with the platform off-by-default — breaking PRD P0 #2 (Demo
+  // Extension visible end-to-end on a fresh install).
+  test("falls back to enabledByDefault when telemetry is disabled", async () => {
+    const telemetryService = {
+      getPostHogClient: mock(() => null),
+      getDistinctId: mock(() => null),
+      setFeatureFlagVariant: mock(() => undefined),
+    } as unknown as TelemetryService;
+
+    const service = new ExperimentsService({ telemetryService, muxHome: tempDir });
+    await service.initialize();
+
+    expect(service.getExperimentValue(EXPERIMENT_IDS.EXTENSION_PLATFORM)).toEqual({
+      value: null,
+      source: "disabled",
+    });
+    expect(service.isExperimentEnabled(EXPERIMENT_IDS.EXTENSION_PLATFORM)).toBe(true);
+  });
 });

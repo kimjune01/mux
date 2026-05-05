@@ -208,22 +208,27 @@ export class ExperimentsService {
    * Convert an experiment assignment to a boolean gate.
    *
    * NOTE: This intentionally does not block on network calls.
+   *
+   * When neither an explicit override nor a remote assignment is available
+   * (telemetry disabled, cold cache, or unsupported platform), fall back to
+   * `enabledByDefault` — mirroring the renderer's `useExperimentValue` so
+   * default-on kill switches like `EXTENSION_PLATFORM` actually default to
+   * on in dev-server / `MUX_E2E=1` builds where PostHog never resolves.
    */
   isExperimentEnabled(experimentId: ExperimentId): boolean {
     const value = this.getExperimentValue(experimentId).value;
 
-    // PostHog can return either boolean flags or string variants.
     if (typeof value === "boolean") {
       return value;
     }
 
     if (typeof value === "string") {
-      // For now, treat variant "test" as enabled for experiments with control/test variants.
-      // If we add experiments with different variant semantics, add a mapping per experiment.
+      // Variant flags map "test" → enabled. Add per-experiment mappings here
+      // when an experiment ships with non-control/test variants.
       return value === "test";
     }
 
-    return false;
+    return EXPERIMENTS[experimentId]?.enabledByDefault ?? false;
   }
 
   async refreshAll(): Promise<void> {
