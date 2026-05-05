@@ -1,4 +1,5 @@
 import { EventEmitter } from "events";
+import { join as pathJoin } from "node:path";
 
 import {
   resolveConflicts,
@@ -14,6 +15,7 @@ import {
 } from "@/common/extensions/manifestValidator";
 import {
   calculatePermissions,
+  hashRequestedPermissions,
   type CalculatePermissionsResult,
   type ContributionPermissionRequirement,
 } from "@/common/extensions/permissionCalculator";
@@ -91,6 +93,19 @@ export interface RegistrySnapshot {
   descriptors: InspectionDescriptor[];
   permissions: Record<string, CalculatePermissionsResult>;
   staleRecords: StaleRecord[];
+}
+
+// Resolved skill contribution from the live Extension Snapshot, ready for
+// agentSkillsService to merge into the host skill registry. Path is absolute
+// (Extension package root + relative body path) so the consumer doesn't need
+// to know about extension internals.
+export interface ExtensionSkillSource {
+  name: string;
+  displayName: string;
+  description: string;
+  advertise: boolean;
+  bodyAbsolutePath: string;
+  extensionId: string;
 }
 
 export type DiscoverFn = (
@@ -187,6 +202,49 @@ export class ExtensionRegistry {
     return snap.descriptors.filter((d) => d.type === type);
   }
 
+  // Capability Path resolved skill sources: returns absolute body paths plus
+  // the metadata `agentSkillsService` needs to surface extension-provided
+  // skills in the slash menu. Drops skills whose contribution is unavailable
+  // (so the agentSkills service never sees a permission-gated skill) and
+  // skills with descriptor shapes that don't satisfy the resolver — keeping
+  // the merge into the host skill registry resilient to authoring errors.
+  getSkillSources(): ExtensionSkillSource[] {
+    if (!this.liveSnapshot) return [];
+    const available = new Set(
+      this.liveSnapshot.availableContributions
+        .filter((c) => c.type === "skills")
+        .map((c) => `${c.extensionId}\0${c.id}`)
+    );
+    const sources: ExtensionSkillSource[] = [];
+    for (const root of this.liveSnapshot.roots) {
+      for (const ext of root.extensions) {
+        for (const c of ext.manifest.contributions) {
+          if (c.type !== "skills") continue;
+          if (!available.has(`${ext.extensionId}\0${c.id}`)) continue;
+          const descriptor = c.descriptor;
+          const id = typeof descriptor.id === "string" ? descriptor.id : null;
+          const body = typeof descriptor.body === "string" ? descriptor.body : null;
+          if (!id || !body) continue;
+          const description = typeof descriptor.description === "string" ? descriptor.description : "";
+          // Authors may set advertise:false to keep a skill invokable but
+          // hidden from the advertised slash-menu index, mirroring SKILL.md
+          // frontmatter semantics for project / global skills.
+          const advertise = typeof descriptor.advertise === "boolean" ? descriptor.advertise : true;
+          const displayName = typeof descriptor.displayName === "string" ? descriptor.displayName : id;
+          sources.push({
+            name: id,
+            displayName,
+            description,
+            advertise,
+            bodyAbsolutePath: pathJoin(ext.packagePath, body),
+            extensionId: ext.extensionId,
+          });
+        }
+      }
+    }
+    return sources;
+  }
+
   getStaleRecords(): StaleRecord[] {
     const snap = this.liveSnapshot ?? this.cachedSnapshot;
     return snap?.staleRecords ?? [];
@@ -260,13 +318,49 @@ export class ExtensionRegistry {
 
   async setGrant(scope: ExtensionScope, extensionId: string, grant: GrantRecord): Promise<void> {
     return this.enqueue(async () => {
+      // The backend is authoritative for `requestedPermissionsHash`: the
+      // frontend can't reproduce the canonical SHA-256 without a Node
+      // `crypto` import, and the hash is what drift detection compares
+      // against on the next reload. We hash the live manifest's normalized
+      // requested-permission set so a future manifest that adds a new
+      // permission produces a `permissions-changed` drift, and so the
+      // post-grant `driftStatus` reads `fresh` instead of inheriting the
+      // empty/wrong value the frontend sent.
+      const manifestRequested = this.lookupLiveRequestedPermissions(scope, extensionId);
+      const normalized: GrantRecord = {
+        ...grant,
+        requestedPermissionsHash: hashRequestedPermissions(
+          manifestRequested ?? grant.grantedPermissions
+        ),
+      };
       if (scope.kind === "global") {
-        await this.options.globalState.setGrant(extensionId, grant);
+        await this.options.globalState.setGrant(extensionId, normalized);
       } else {
-        await this.options.projectState.setGrant(scope.projectPath, extensionId, grant);
+        await this.options.projectState.setGrant(scope.projectPath, extensionId, normalized);
       }
       await this.runReload();
     });
+  }
+
+  // Reads the current snapshot to find the live manifest's normalized
+  // requestedPermissions for `extensionId`. Returns undefined if no live
+  // discovery has run yet — `setGrant` then falls back to hashing the
+  // grantedPermissions, which is equivalent under v1's all-or-nothing grants.
+  private lookupLiveRequestedPermissions(
+    scope: ExtensionScope,
+    extensionId: string
+  ): readonly string[] | undefined {
+    const snapshot = this.liveSnapshot;
+    if (!snapshot) return undefined;
+    for (const root of snapshot.roots) {
+      for (const ext of root.extensions) {
+        if (ext.extensionId !== extensionId) continue;
+        if (scope.kind === "global" && ext.rootKind === "project-local") continue;
+        if (scope.kind === "project-local" && ext.rootKind !== "project-local") continue;
+        return ext.manifest.requestedPermissions;
+      }
+    }
+    return undefined;
   }
 
   async removeGrant(scope: ExtensionScope, extensionId: string): Promise<void> {
@@ -515,6 +609,17 @@ function lookupGrant(
   return preloaded.globalState.extensions[ext.extensionId]?.grant;
 }
 
+// Mux/Governor policy grant for bundled Extensions (PRD §Permission Model).
+// Mirrors what the Consent Shortcut would store, but is never persisted —
+// recomputed on every reload so distribution-identity drift can never accrue.
+function synthesizePolicyGrant(ext: DiscoveredExtension): GrantRecord {
+  return {
+    grantedPermissions: [...ext.manifest.requestedPermissions],
+    approvedDistributionIdentity: { name: ext.packageName, version: ext.packageVersion },
+    requestedPermissionsHash: hashRequestedPermissions(ext.manifest.requestedPermissions),
+  };
+}
+
 function computePermissions(
   ext: DiscoveredExtension,
   grant: GrantRecord | undefined
@@ -525,13 +630,14 @@ function computePermissions(
     registrationPermission:
       CONTRIBUTION_TYPE_REGISTRATION_PERMISSIONS[c.type] ?? `${c.type}.register`,
   }));
+  const effectiveGrant = grant ?? (ext.rootKind === "bundled" ? synthesizePolicyGrant(ext) : undefined);
   return calculatePermissions({
     manifest: {
       requestedPermissions: ext.manifest.requestedPermissions,
       contributions: requirements,
       distributionIdentity: { name: ext.packageName, version: ext.packageVersion },
     },
-    grantRecord: grant,
+    grantRecord: effectiveGrant,
   });
 }
 

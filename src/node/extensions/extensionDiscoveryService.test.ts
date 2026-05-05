@@ -265,10 +265,13 @@ describe("discoverExtensions — bundled root with demo extension", () => {
       id: "mux-extensions",
       bodyPath: "SKILL.md",
     });
-    // Activation requires a Grant Record; bundled defaults to enabled but no
-    // grant means activation does not run. The Conflict Resolver / Permission
-    // Calculator wiring (US-013) supplies bundled grants.
-    expect(ext.activated).toBe(false);
+    // Bundled Extensions are policy-granted (PRD §Permission Model), so they
+    // activate on a fresh install with no persisted Grant Record. The Demo
+    // Extension's body file (SKILL.md) is therefore read by Activation
+    // Discovery on the first reload.
+    expect(ext.granted).toBe(true);
+    expect(ext.activated).toBe(true);
+    expect(ext.contributions[0].activated).toBe(true);
   });
 
   test("bundled root with grant runs Activation Discovery and reads SKILL.md", async () => {

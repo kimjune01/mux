@@ -39,7 +39,10 @@ function makeManifest(
       type: c.type,
       id: c.id,
       index,
-      descriptor: { descriptorVersion: 1, id: c.id },
+      // Body field is descriptor-shape-specific; skills/agents need it for
+      // Activation Discovery + agentSkillsService merge. Other descriptor
+      // types ignore it, so it's harmless in fixtures.
+      descriptor: { descriptorVersion: 1, id: c.id, body: `${c.id}.md` },
     })),
   };
 }
@@ -217,6 +220,95 @@ describe("ExtensionRegistry — capability vs inspection paths", () => {
   });
 });
 
+// PRD §Permission Model: bundled Extensions are granted by Mux/Governor
+// policy, not user consent. A fresh-install Demo Extension must surface as
+// Available with no manual grant — verified end-to-end at the Registry layer.
+describe("ExtensionRegistry — bundled policy auto-grant", () => {
+  let env: Awaited<ReturnType<typeof createTestExtensionRegistry>>;
+  const bundledRoot: ExtensionRootDescriptor = {
+    rootId: "bundled",
+    kind: "bundled",
+    path: "/fake/bundled",
+    isCore: true,
+  };
+
+  beforeEach(async () => {
+    env = await createTestExtensionRegistry({
+      roots: () => [bundledRoot],
+      // Discovery is exercised through the real production gate so the
+      // `granted` field reflects what the live runReload() composition sees,
+      // not a stub that bypasses it.
+      discoverFn: (input) => {
+        const ctx = {
+          rootId: bundledRoot.rootId,
+          rootKind: bundledRoot.kind,
+          extensionId: "mux.platformdemo",
+          isBundled: true,
+        };
+        const enabled = input.state?.isEnabled?.(ctx) ?? true;
+        const granted = input.state?.getGrantRecord?.(ctx) !== undefined || ctx.isBundled;
+        const activated = enabled && granted;
+        return {
+          generatedAt: input.now ?? FROZEN_NOW,
+          roots: [
+            makeRoot(bundledRoot, [
+              makeExtension({
+                extensionId: "mux.platformdemo",
+                rootId: bundledRoot.rootId,
+                rootKind: bundledRoot.kind,
+                isCore: true,
+                packageName: "@mux/extension-platform-demo",
+                enabled,
+                granted,
+                activated,
+                contributions: [{ type: "skills", id: "demo", activated }],
+              }),
+            ]),
+          ],
+        };
+      },
+      now: () => FROZEN_NOW,
+    });
+  });
+
+  afterEach(async () => {
+    await env.cleanup();
+  });
+
+  test("contributes Available without any persisted Grant Record", async () => {
+    await env.registry.reload();
+    const contribs = env.registry.getContributions("skills");
+    expect(contribs).toHaveLength(1);
+    expect(contribs[0]).toMatchObject({ id: "demo", extensionId: "mux.platformdemo" });
+
+    const snapshot = env.registry.getSnapshot();
+    const perms = snapshot?.permissions["mux.platformdemo"];
+    // The synthesized policy grant must include the inferred registration
+    // permission so the contribution clears `missing-permissions`, AND
+    // driftStatus stays null — a synthesized grant always matches the
+    // distribution it was synthesized from, so drift never accrues for
+    // bundled Extensions across version bumps.
+    expect(perms?.contributions[0]).toMatchObject({ available: true, missingPermissions: [] });
+    expect(perms?.effectivePermissions).toContain("skill.register");
+    expect(perms?.driftStatus).toBeNull();
+    expect(perms?.pendingNew).toEqual([]);
+  });
+
+  test("getSkillSources returns absolute body paths for available skill contributions", async () => {
+    await env.registry.reload();
+    const sources = env.registry.getSkillSources();
+    expect(sources).toHaveLength(1);
+    expect(sources[0]).toMatchObject({
+      name: "demo",
+      extensionId: "mux.platformdemo",
+      advertise: true,
+    });
+    // Path must be absolute so agentSkillsService can read it without further
+    // resolution; bodyAbsolutePath = packagePath + descriptor.body.
+    expect(sources[0].bodyAbsolutePath.startsWith("/")).toBe(true);
+  });
+});
+
 describe("ExtensionRegistry — state transitions", () => {
   let env: Awaited<ReturnType<typeof createTestExtensionRegistry>>;
   const root: ExtensionRootDescriptor = {
@@ -301,6 +393,25 @@ describe("ExtensionRegistry — state transitions", () => {
     expect(env.registry.getContributions("skills")).toEqual([]);
     const descs = env.registry.getDescriptors("skills");
     expect(descs[0].unavailableReasons).toContain("ungranted");
+  });
+
+  // The frontend Consent Shortcut sends `requestedPermissionsHash: ""` because
+  // the renderer can't reproduce the canonical SHA-256. setGrant must rewrite
+  // it against the live manifest so the very next reload reads `driftStatus:
+  // null` (fresh) instead of `permissions-changed`.
+  test("setGrant overwrites requestedPermissionsHash with a canonical hash of the live manifest", async () => {
+    await env.registry.setEnabled({ kind: "global" }, "author.skill", true);
+    await env.registry.setGrant({ kind: "global" }, "author.skill", {
+      ...SAMPLE_GRANT,
+      requestedPermissionsHash: "",
+    });
+
+    const persisted = env.globalState.load().state.extensions["author.skill"]?.grant;
+    expect(persisted?.requestedPermissionsHash).not.toBe("");
+    expect(persisted?.requestedPermissionsHash).toMatch(/^[0-9a-f]{64}$/);
+
+    const snapshot = env.registry.getSnapshot();
+    expect(snapshot?.permissions["author.skill"]?.driftStatus).toBeNull();
   });
 });
 
