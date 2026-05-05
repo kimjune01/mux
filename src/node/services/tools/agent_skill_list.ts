@@ -172,6 +172,10 @@ export const createAgentSkillListTool: ToolFactory = (config: ToolConfiguration)
             roots,
             containment: skillCtx.containment,
             dedupeByName: false,
+            // Extension-contributed skills (PRD §Skills capability-consumed)
+            // live alongside project / global / built-in in the unified
+            // discovery, so the model's agent_skill_list sees them too.
+            extensionSkills: config.extensionSkills,
           });
           const skills = discovered
             .filter((skill) => skill.scope !== "built-in")
@@ -271,6 +275,31 @@ export const createAgentSkillListTool: ToolFactory = (config: ToolConfiguration)
             }
 
             skills.push(descriptor);
+          }
+        }
+
+        // Extension-contributed skills (PRD §Skills capability-consumed)
+        // live inside the bundled / user-global / project-local Extension
+        // packages, not under any of the hand-walked filesystem roots above.
+        // Append them with scope:"extension" so the agent's
+        // agent_skill_list({includeUnadvertised:true}) surfaces them
+        // alongside project / global skills, dedupe-by-name to honor the
+        // project > global > extension > built-in precedence already used
+        // by discoverAgentSkills.
+        if (config.extensionSkills) {
+          const knownNames = new Set(skills.map((s) => s.name));
+          for (const ext of config.extensionSkills) {
+            if (knownNames.has(ext.name)) continue;
+            const descriptorResult = AgentSkillDescriptorSchema.safeParse({
+              name: ext.name,
+              description: ext.description || ext.name,
+              scope: "extension",
+              advertise: ext.advertise,
+            });
+            if (descriptorResult.success) {
+              skills.push(descriptorResult.data);
+              knownNames.add(ext.name);
+            }
           }
         }
 
