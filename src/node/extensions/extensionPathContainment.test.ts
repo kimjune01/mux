@@ -65,9 +65,7 @@ describe("ensureExtensionPathContained — traversal rejection", () => {
     const pkg = path.join(tempDir.path, "ext");
     await fs.mkdir(pkg, { recursive: true });
 
-    await expect(ensureExtensionPathContained(pkg, "../sibling")).rejects.toThrow(
-      /traversal/iu
-    );
+    await expect(ensureExtensionPathContained(pkg, "../sibling")).rejects.toThrow(/traversal/iu);
   });
 
   test("rejects an embedded-dotdot path that escapes root after normalization", async () => {

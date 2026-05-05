@@ -54,7 +54,7 @@ export interface NormalizeGlobalExtensionStateOptions {
 }
 
 function emptyResult(
-  extra?: Partial<NormalizeGlobalExtensionStateResult>,
+  extra?: Partial<NormalizeGlobalExtensionStateResult>
 ): NormalizeGlobalExtensionStateResult {
   return {
     state: { schemaVersion: GLOBAL_EXTENSION_STATE_SCHEMA_VERSION, extensions: {} },
@@ -66,7 +66,7 @@ function emptyResult(
 
 export function normalizeGlobalExtensionState(
   raw: unknown,
-  options: NormalizeGlobalExtensionStateOptions = {},
+  options: NormalizeGlobalExtensionStateOptions = {}
 ): NormalizeGlobalExtensionStateResult {
   const now = options.now ?? Date.now();
 
@@ -98,7 +98,7 @@ export function normalizeGlobalExtensionState(
           code: "extension.state.schema_version.unsupported",
           severity: "info",
           message: `Global extension state schemaVersion ${String(
-            schemaVersion,
+            schemaVersion
           )} is not supported by this build; treating as empty and preserving the file on disk.`,
           occurredAt: now,
         },
@@ -111,7 +111,9 @@ export function normalizeGlobalExtensionState(
   const rawExtensions = obj.extensions;
 
   if (rawExtensions != null && typeof rawExtensions === "object" && !Array.isArray(rawExtensions)) {
-    for (const [extensionId, rawRecord] of Object.entries(rawExtensions as Record<string, unknown>)) {
+    for (const [extensionId, rawRecord] of Object.entries(
+      rawExtensions as Record<string, unknown>
+    )) {
       const idOk = ExtensionIdentitySchema.safeParse(extensionId);
       if (!idOk.success) {
         diagnostics.push({

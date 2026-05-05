@@ -22,9 +22,7 @@ export interface SnapshotCacheServiceOptions {
 export class SnapshotCacheService {
   constructor(private readonly options: SnapshotCacheServiceOptions) {}
 
-  async read<TSnapshot = unknown>(
-    stateFilePaths: readonly string[],
-  ): Promise<TSnapshot | null> {
+  async read<TSnapshot = unknown>(stateFilePaths: readonly string[]): Promise<TSnapshot | null> {
     const raw = await this.readRaw();
     if (raw === undefined) return null;
 
@@ -51,7 +49,7 @@ export class SnapshotCacheService {
     await writeFileAtomic(
       this.options.cacheFilePath,
       JSON.stringify(payload, null, 2) + "\n",
-      "utf-8",
+      "utf-8"
     );
   }
 
@@ -65,9 +63,7 @@ export class SnapshotCacheService {
   }
 }
 
-async function fingerprintFiles(
-  paths: readonly string[],
-): Promise<StateFileFingerprint[]> {
+async function fingerprintFiles(paths: readonly string[]): Promise<StateFileFingerprint[]> {
   return Promise.all(paths.map(fingerprintFile));
 }
 

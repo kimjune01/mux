@@ -4,10 +4,7 @@ import * as os from "os";
 import * as path from "path";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-import {
-  ExtensionRegistry,
-  type DiscoverFn,
-} from "./extensionRegistryService";
+import { ExtensionRegistry, type DiscoverFn } from "./extensionRegistryService";
 import { createTestExtensionRegistry } from "./testExtensionRegistry";
 import {
   discoverExtensions,
@@ -29,7 +26,10 @@ const SAMPLE_GRANT: GrantRecord = {
   requestedPermissionsHash: "fingerprint-1",
 };
 
-function makeManifest(id: string, contributions: Array<{ type: string; id: string }> = []): ValidatedManifest {
+function makeManifest(
+  id: string,
+  contributions: Array<{ type: string; id: string }> = []
+): ValidatedManifest {
   const inferred = Array.from(new Set(contributions.map((c) => `${singularOf(c.type)}.register`)));
   return {
     manifestVersion: 1,
@@ -78,7 +78,7 @@ function makeExtension(opts: {
     packageVersion: opts.packageVersion ?? "0.1.0",
     manifest: makeManifest(
       opts.extensionId,
-      (opts.contributions ?? []).map((c) => ({ type: c.type, id: c.id })),
+      (opts.contributions ?? []).map((c) => ({ type: c.type, id: c.id }))
     ),
     contributions,
     diagnostics: [],
@@ -91,7 +91,7 @@ function makeExtension(opts: {
 function makeRoot(
   rootDesc: ExtensionRootDescriptor,
   extensions: DiscoveredExtension[],
-  trusted = true,
+  trusted = true
 ): RootDiscoveryResult {
   return {
     rootId: rootDesc.rootId,
@@ -105,8 +105,11 @@ function makeRoot(
   };
 }
 
-function stubDiscoverFn(buildRoots: (input: { roots: readonly ExtensionRootDescriptor[] }) => RootDiscoveryResult[]): DiscoverFn {
-  return (input) => Promise.resolve({ generatedAt: input.now ?? FROZEN_NOW, roots: buildRoots(input) });
+function stubDiscoverFn(
+  buildRoots: (input: { roots: readonly ExtensionRootDescriptor[] }) => RootDiscoveryResult[]
+): DiscoverFn {
+  return (input) =>
+    Promise.resolve({ generatedAt: input.now ?? FROZEN_NOW, roots: buildRoots(input) });
 }
 
 describe("ExtensionRegistry — basic snapshot lifecycle", () => {
@@ -216,18 +219,23 @@ describe("ExtensionRegistry — capability vs inspection paths", () => {
 
 describe("ExtensionRegistry — state transitions", () => {
   let env: Awaited<ReturnType<typeof createTestExtensionRegistry>>;
-  const root: ExtensionRootDescriptor = { rootId: "user-global", kind: "user-global", path: "/fake/user-global" };
+  const root: ExtensionRootDescriptor = {
+    rootId: "user-global",
+    kind: "user-global",
+    path: "/fake/user-global",
+  };
 
   beforeEach(async () => {
     env = await createTestExtensionRegistry({
       roots: () => [root],
       discoverFn: (input) => {
-        const enabled = input.state?.isEnabled?.({
-          rootId: root.rootId,
-          rootKind: root.kind,
-          extensionId: "author.skill",
-          isBundled: false,
-        }) ?? false;
+        const enabled =
+          input.state?.isEnabled?.({
+            rootId: root.rootId,
+            rootKind: root.kind,
+            extensionId: "author.skill",
+            isBundled: false,
+          }) ?? false;
         const grant = input.state?.getGrantRecord?.({
           rootId: root.rootId,
           rootKind: root.kind,
@@ -504,7 +512,7 @@ describe("ExtensionRegistry — multi-window propagation", () => {
   test("a mutation through registry A becomes visible in registry B after reload", async () => {
     const tempDir = path.join(
       os.tmpdir(),
-      `mux-registry-multi-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      `mux-registry-multi-${Date.now()}-${Math.random().toString(36).slice(2)}`
     );
     await fsp.mkdir(tempDir, { recursive: true });
     try {
@@ -520,12 +528,13 @@ describe("ExtensionRegistry — multi-window propagation", () => {
           extensionId: "author.skill",
           isBundled: false,
         });
-        const enabled = input.state?.isEnabled?.({
-          rootId: root.rootId,
-          rootKind: root.kind,
-          extensionId: "author.skill",
-          isBundled: false,
-        }) ?? false;
+        const enabled =
+          input.state?.isEnabled?.({
+            rootId: root.rootId,
+            rootKind: root.kind,
+            extensionId: "author.skill",
+            isBundled: false,
+          }) ?? false;
         return {
           generatedAt: FROZEN_NOW,
           roots: [
@@ -538,7 +547,9 @@ describe("ExtensionRegistry — multi-window propagation", () => {
                 enabled,
                 granted: grant !== undefined,
                 activated: enabled && grant !== undefined,
-                contributions: [{ type: "skills", id: "alpha", activated: enabled && grant !== undefined }],
+                contributions: [
+                  { type: "skills", id: "alpha", activated: enabled && grant !== undefined },
+                ],
               }),
             ]),
           ],
@@ -601,9 +612,7 @@ describe("ExtensionRegistry — capability vs inspection independence", () => {
         cacheVersion: 1,
         appVersion: "0.0.0-test",
         manifestVersion: 1,
-        stateFileFingerprints: [
-          { path: stateFilePath, exists: false, mtimeMs: 0, sha256: "" },
-        ],
+        stateFileFingerprints: [{ path: stateFilePath, exists: false, mtimeMs: 0, sha256: "" }],
         snapshot: {
           generatedAt: 1,
           roots: [],
@@ -697,7 +706,7 @@ describe("ExtensionRegistry — discovers real extensions when wired to discover
           name: "mux-extension-root",
           version: "0.0.0",
           dependencies: { "@mux/extension-platform-demo": "0.0.1" },
-        }),
+        })
       );
       const demoPath = path.join(extensionsDir, "node_modules", "@mux", "extension-platform-demo");
       await fsp.mkdir(demoPath, { recursive: true });
@@ -711,7 +720,7 @@ describe("ExtensionRegistry — discovers real extensions when wired to discover
             id: "mux.platformdemo",
             contributes: { skills: [{ id: "demo", body: "SKILL.md" }] },
           },
-        }),
+        })
       );
       await fsp.writeFile(path.join(demoPath, "SKILL.md"), "# demo");
 

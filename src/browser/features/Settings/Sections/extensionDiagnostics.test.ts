@@ -293,9 +293,7 @@ describe("logSnapshotDiagnostics", () => {
       },
     };
     logSnapshotDiagnostics(snapshot);
-    const infos = captured.filter(
-      (c) => c.severity === "info" && logFields(c).kind === "drift"
-    );
+    const infos = captured.filter((c) => c.severity === "info" && logFields(c).kind === "drift");
     expect(infos).toHaveLength(1);
     expect(logFields(infos[0]).extensionId).toBe(ext.extensionId);
     expect(logFields(infos[0]).rootId).toBe("r");

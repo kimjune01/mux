@@ -47,7 +47,7 @@ export class GlobalExtensionStateService {
 
   private async mutateRecord(
     extensionId: string,
-    fn: (current: ExtensionStateRecord) => ExtensionStateRecord | null,
+    fn: (current: ExtensionStateRecord) => ExtensionStateRecord | null
   ): Promise<void> {
     await this.config.editConfig((cfg) => {
       const { state } = normalizeGlobalExtensionState(cfg.extensions);

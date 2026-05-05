@@ -36,7 +36,7 @@ class TestRegistry {
   // Inspection Path: live first; cache is only a cold-start fallback.
   async getDescriptors(
     type: string,
-    stateFilePaths: readonly string[],
+    stateFilePaths: readonly string[]
   ): Promise<FakeContribution[]> {
     if (this.liveSnapshot) {
       return this.liveSnapshot.availableContributions.filter((c) => c.type === type);
@@ -223,8 +223,14 @@ describe("SnapshotCacheService", () => {
   });
 
   test("write() overwrites a previous cache file in place", async () => {
-    await service.write({ availableContributions: [{ type: "skill", id: "v1", extensionId: "x.x" }] }, []);
-    await service.write({ availableContributions: [{ type: "skill", id: "v2", extensionId: "x.x" }] }, []);
+    await service.write(
+      { availableContributions: [{ type: "skill", id: "v1", extensionId: "x.x" }] },
+      []
+    );
+    await service.write(
+      { availableContributions: [{ type: "skill", id: "v2", extensionId: "x.x" }] },
+      []
+    );
     const cached = await service.read<FakeSnapshot>([]);
     expect(cached?.availableContributions[0]?.id).toBe("v2");
   });

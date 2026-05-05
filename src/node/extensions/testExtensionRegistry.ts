@@ -44,11 +44,11 @@ export interface TestExtensionRegistry {
 }
 
 export async function createTestExtensionRegistry(
-  options: CreateTestExtensionRegistryOptions = {},
+  options: CreateTestExtensionRegistryOptions = {}
 ): Promise<TestExtensionRegistry> {
   const tempDir = path.join(
     os.tmpdir(),
-    `mux-test-extension-registry-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+    `mux-test-extension-registry-${Date.now()}-${Math.random().toString(36).slice(2)}`
   );
   await fs.mkdir(tempDir, { recursive: true });
 

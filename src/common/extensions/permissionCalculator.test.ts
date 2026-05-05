@@ -45,7 +45,7 @@ function grant(overrides: Partial<GrantRecord> = {}): GrantRecord {
 describe("hashRequestedPermissions", () => {
   test("is order-independent and dedup-stable", () => {
     expect(hashRequestedPermissions(["a", "b", "c"])).toBe(
-      hashRequestedPermissions(["c", "b", "a"]),
+      hashRequestedPermissions(["c", "b", "a"])
     );
     expect(hashRequestedPermissions(["a", "a", "b"])).toBe(hashRequestedPermissions(["a", "b"]));
   });

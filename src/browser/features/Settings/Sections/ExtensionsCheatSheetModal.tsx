@@ -50,10 +50,7 @@ export const ExtensionsCheatSheetModal: React.FC<ExtensionsCheatSheetModalProps>
       />
       <div className="bg-background-primary border-border-medium relative z-10 mx-4 w-full max-w-md rounded-md border p-4 shadow-xl">
         <div className="flex items-start justify-between gap-2">
-          <h3
-            id="extensions-cheatsheet-title"
-            className="text-foreground text-sm font-semibold"
-          >
+          <h3 id="extensions-cheatsheet-title" className="text-foreground text-sm font-semibold">
             Extensions keyboard shortcuts
           </h3>
           <Button
@@ -75,10 +72,7 @@ export const ExtensionsCheatSheetModal: React.FC<ExtensionsCheatSheetModalProps>
             const primary = formatKeybind(KEYBINDS[entry.keybind]);
             const alt = entry.alt ? formatKeybind(KEYBINDS[entry.alt]) : null;
             return (
-              <li
-                key={entry.keybind}
-                className="flex items-center justify-between gap-3 text-xs"
-              >
+              <li key={entry.keybind} className="flex items-center justify-between gap-3 text-xs">
                 <span className="text-muted">{entry.label}</span>
                 <kbd className="bg-background-secondary text-foreground border-border-medium rounded border px-2 py-0.5 font-mono text-[11px]">
                   {alt ? `${primary} / ${alt}` : primary}

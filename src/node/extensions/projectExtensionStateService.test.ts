@@ -101,7 +101,7 @@ describe("ProjectExtensionStateService", () => {
     const muxDir = path.join(projectDir, ".mux");
     const entries = await readdir(muxDir);
     const leftovers = entries.filter(
-      (f) => f.startsWith("extensions.local.jsonc") && f !== "extensions.local.jsonc",
+      (f) => f.startsWith("extensions.local.jsonc") && f !== "extensions.local.jsonc"
     );
     expect(leftovers).toEqual([]);
   });
@@ -161,7 +161,7 @@ describe("ProjectExtensionStateService", () => {
     expect(result.state.rootTrusted).toBe(false);
     expect(result.state.extensions).toEqual({});
     expect(
-      result.diagnostics.some((d) => d.code === "extension.state.schema_version.unsupported"),
+      result.diagnostics.some((d) => d.code === "extension.state.schema_version.unsupported")
     ).toBe(true);
 
     const onDisk = JSON.parse(await readFile(filePath, "utf-8")) as unknown;
@@ -180,7 +180,7 @@ describe("ProjectExtensionStateService", () => {
           "publisher.bad": { enabled: 1234 },
         },
       }),
-      "utf-8",
+      "utf-8"
     );
     const { state, diagnostics } = await service.load(projectDir);
     expect(state.extensions).toEqual({ "publisher.good": { enabled: true } });
@@ -202,7 +202,7 @@ describe("ProjectExtensionStateService", () => {
         rootTrusted: true,
         extensions: { "publisher.future": { enabled: true } },
       }),
-      "utf-8",
+      "utf-8"
     );
     expect((await service.load(projectDir)).schemaVersionMismatch).toBe(true);
 

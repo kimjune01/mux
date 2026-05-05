@@ -119,9 +119,7 @@ export function resolveConflicts(input: ResolveConflictsInput): ResolveConflicts
       continue;
     }
     const { type, id } = group[0].contribution;
-    const claimants = group
-      .map((g) => `${g.owner.extensionId}@${g.owner.rootKind}`)
-      .join(", ");
+    const claimants = group.map((g) => `${g.owner.extensionId}@${g.owner.rootKind}`).join(", ");
     for (const { owner } of group) {
       diagnostics.push({
         code: "contribution.identity.conflict",

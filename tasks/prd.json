@@ -20,9 +20,10 @@
         "make test passes for the new schema unit tests"
       ],
       "priority": 1,
-      "passes": false,
+      "passes": true,
       "notes": "",
-      "dependsOn": []
+      "dependsOn": [],
+      "completionNotes": "Completed by agent"
     },
     {
       "id": "US-002",
@@ -40,11 +41,12 @@
         "make test passes for descriptor schema unit tests"
       ],
       "priority": 2,
-      "passes": false,
+      "passes": true,
       "notes": "",
       "dependsOn": [
         "US-001"
-      ]
+      ],
+      "completionNotes": "Completed by agent"
     },
     {
       "id": "US-003",
@@ -59,11 +61,12 @@
         "make test passes for provisional descriptor unit tests"
       ],
       "priority": 3,
-      "passes": false,
+      "passes": true,
       "notes": "",
       "dependsOn": [
         "US-001"
-      ]
+      ],
+      "completionNotes": "Completed by agent"
     },
     {
       "id": "US-004",
@@ -83,13 +86,14 @@
         "make test passes for Manifest Validator suite"
       ],
       "priority": 4,
-      "passes": false,
+      "passes": true,
       "notes": "",
       "dependsOn": [
         "US-001",
         "US-002",
         "US-003"
-      ]
+      ],
+      "completionNotes": "Completed by agent"
     },
     {
       "id": "US-005",
@@ -108,11 +112,12 @@
         "make test passes for Permission Calculator suite"
       ],
       "priority": 5,
-      "passes": false,
+      "passes": true,
       "notes": "",
       "dependsOn": [
         "US-004"
-      ]
+      ],
+      "completionNotes": "Completed by agent"
     },
     {
       "id": "US-006",
@@ -128,11 +133,12 @@
         "make test passes for Conflict Resolver suite"
       ],
       "priority": 6,
-      "passes": false,
+      "passes": true,
       "notes": "",
       "dependsOn": [
         "US-001"
-      ]
+      ],
+      "completionNotes": "Completed by agent"
     },
     {
       "id": "US-007",
@@ -150,9 +156,10 @@
         "make test passes for Path Containment suite"
       ],
       "priority": 7,
-      "passes": false,
+      "passes": true,
       "notes": "",
-      "dependsOn": []
+      "dependsOn": [],
+      "completionNotes": "Completed by agent"
     },
     {
       "id": "US-008",
@@ -170,11 +177,12 @@
         "make test passes for Global Extension State Store suite"
       ],
       "priority": 8,
-      "passes": false,
+      "passes": true,
       "notes": "",
       "dependsOn": [
         "US-001"
-      ]
+      ],
+      "completionNotes": "Completed by agent"
     },
     {
       "id": "US-009",
@@ -191,11 +199,12 @@
         "make test passes for Project-local Extension State Store suite"
       ],
       "priority": 9,
-      "passes": false,
+      "passes": true,
       "notes": "",
       "dependsOn": [
         "US-001"
-      ]
+      ],
+      "completionNotes": "Completed by agent"
     },
     {
       "id": "US-010",
@@ -213,12 +222,13 @@
         "make test passes for Snapshot Cache suite"
       ],
       "priority": 10,
-      "passes": false,
+      "passes": true,
       "notes": "",
       "dependsOn": [
         "US-008",
         "US-009"
-      ]
+      ],
+      "completionNotes": "Completed by agent"
     },
     {
       "id": "US-011",
@@ -234,9 +244,10 @@
         "make test passes for resolver tests"
       ],
       "priority": 11,
-      "passes": false,
+      "passes": true,
       "notes": "",
-      "dependsOn": []
+      "dependsOn": [],
+      "completionNotes": "Completed by agent"
     },
     {
       "id": "US-012",
@@ -255,13 +266,14 @@
         "make test passes for Discovery Service suite"
       ],
       "priority": 12,
-      "passes": false,
+      "passes": true,
       "notes": "",
       "dependsOn": [
         "US-004",
         "US-007",
         "US-011"
-      ]
+      ],
+      "completionNotes": "Completed by agent"
     },
     {
       "id": "US-013",
@@ -283,7 +295,7 @@
         "make test passes for Registry Service suite"
       ],
       "priority": 13,
-      "passes": false,
+      "passes": true,
       "notes": "",
       "dependsOn": [
         "US-005",
@@ -292,7 +304,8 @@
         "US-009",
         "US-010",
         "US-012"
-      ]
+      ],
+      "completionNotes": "Completed by agent"
     },
     {
       "id": "US-014",
@@ -312,11 +325,12 @@
         "make test passes for Root Watcher suite"
       ],
       "priority": 14,
-      "passes": false,
+      "passes": true,
       "notes": "",
       "dependsOn": [
         "US-013"
-      ]
+      ],
+      "completionNotes": "Completed by agent"
     },
     {
       "id": "US-015",
@@ -334,11 +348,12 @@
         "make test passes for IPC suite"
       ],
       "priority": 15,
-      "passes": false,
+      "passes": true,
       "notes": "",
       "dependsOn": [
         "US-013"
-      ]
+      ],
+      "completionNotes": "Completed by agent"
     },
     {
       "id": "US-016",
@@ -358,11 +373,12 @@
         "make test passes for Telemetry Layer suite"
       ],
       "priority": 16,
-      "passes": false,
+      "passes": true,
       "notes": "",
       "dependsOn": [
         "US-013"
-      ]
+      ],
+      "completionNotes": "Completed by agent"
     },
     {
       "id": "US-017",
@@ -379,11 +395,12 @@
         "make test passes"
       ],
       "priority": 17,
-      "passes": false,
+      "passes": true,
       "notes": "",
       "dependsOn": [
         "US-013"
-      ]
+      ],
+      "completionNotes": "Completed by agent"
     },
     {
       "id": "US-018",
@@ -400,9 +417,10 @@
         "make test passes (package-level tests if any)"
       ],
       "priority": 18,
-      "passes": false,
+      "passes": true,
       "notes": "",
-      "dependsOn": []
+      "dependsOn": [],
+      "completionNotes": "Completed by agent"
     },
     {
       "id": "US-019",
@@ -419,11 +437,12 @@
         "make test passes for build pipeline tests"
       ],
       "priority": 19,
-      "passes": false,
+      "passes": true,
       "notes": "",
       "dependsOn": [
         "US-018"
-      ]
+      ],
+      "completionNotes": "Completed by agent"
     },
     {
       "id": "US-020",
@@ -439,12 +458,13 @@
         "make test passes"
       ],
       "priority": 20,
-      "passes": false,
+      "passes": true,
       "notes": "",
       "dependsOn": [
         "US-011",
         "US-019"
-      ]
+      ],
+      "completionNotes": "Completed by agent"
     },
     {
       "id": "US-021",
@@ -468,11 +488,12 @@
         "Verify in browser using agent-browser skill: open Settings → Extensions, confirm header, action row, root subsections, and empty states render correctly across both Electron and dev-server modes"
       ],
       "priority": 21,
-      "passes": false,
+      "passes": true,
       "notes": "",
       "dependsOn": [
         "US-015"
-      ]
+      ],
+      "completionNotes": "Completed by agent"
     },
     {
       "id": "US-022",
@@ -491,11 +512,12 @@
         "Verify in browser using agent-browser skill: expand a card, toggle enable, view diagnostics, confirm Stale Record renders with Forget/Keep actions"
       ],
       "priority": 22,
-      "passes": false,
+      "passes": true,
       "notes": "",
       "dependsOn": [
         "US-021"
-      ]
+      ],
+      "completionNotes": "Completed by agent"
     },
     {
       "id": "US-023",
@@ -516,11 +538,12 @@
         "Verify in browser using agent-browser skill: trigger Consent Shortcut on a fixture Extension, exercise both shortcut and granular paths"
       ],
       "priority": 23,
-      "passes": false,
+      "passes": true,
       "notes": "",
       "dependsOn": [
         "US-022"
-      ]
+      ],
+      "completionNotes": "Completed by agent"
     },
     {
       "id": "US-024",
@@ -539,11 +562,12 @@
         "Verify in browser using agent-browser skill: open palette, exercise each Extensions command; in section, exercise each shortcut"
       ],
       "priority": 24,
-      "passes": false,
+      "passes": true,
       "notes": "",
       "dependsOn": [
         "US-021"
-      ]
+      ],
+      "completionNotes": "Completed by agent"
     },
     {
       "id": "US-025",
@@ -562,11 +586,12 @@
         "Verify in browser using agent-browser skill: simulate root failure, malformed manifest, identity conflict; confirm matrix surfacing"
       ],
       "priority": 25,
-      "passes": false,
+      "passes": true,
       "notes": "",
       "dependsOn": [
         "US-021"
-      ]
+      ],
+      "completionNotes": "Completed by agent"
     },
     {
       "id": "US-026",
@@ -583,11 +608,12 @@
         "make test passes"
       ],
       "priority": 26,
-      "passes": false,
+      "passes": true,
       "notes": "",
       "dependsOn": [
         "US-013"
-      ]
+      ],
+      "completionNotes": "Completed by agent"
     },
     {
       "id": "US-027",
@@ -603,14 +629,15 @@
         "make test-integration or e2e target passes for the new test"
       ],
       "priority": 27,
-      "passes": false,
+      "passes": true,
       "notes": "",
       "dependsOn": [
         "US-017",
         "US-018",
         "US-020",
         "US-021"
-      ]
+      ],
+      "completionNotes": "Completed by agent"
     },
     {
       "id": "US-028",
@@ -628,14 +655,15 @@
         "make lint passes"
       ],
       "priority": 28,
-      "passes": false,
+      "passes": true,
       "notes": "",
       "dependsOn": [
         "US-027"
-      ]
+      ],
+      "completionNotes": "Completed by agent"
     }
   ],
   "metadata": {
-    "updatedAt": "2026-05-04T13:43:20.670Z"
+    "updatedAt": "2026-05-04T22:16:55.972Z"
   }
 }

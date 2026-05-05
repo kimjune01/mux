@@ -1,17 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import {
-  validateManifest,
-  type RootKind,
-} from "./manifestValidator";
+import { validateManifest, type RootKind } from "./manifestValidator";
 
 const FROZEN_NOW = 1_700_000_000_000;
 
-function input(overrides: {
-  rawMux?: unknown;
-  pkg?: unknown;
-  rootKind?: RootKind;
-  now?: number;
-}) {
+function input(overrides: { rawMux?: unknown; pkg?: unknown; rootKind?: RootKind; now?: number }) {
   return {
     rawMux: { manifestVersion: 1, id: "publisher.foo", contributes: {} },
     pkg: { name: "@publisher/mux-foo", version: "0.1.0" },
@@ -34,7 +26,7 @@ describe("validateManifest envelope", () => {
 
   test("rejects unknown manifestVersion with manifest.version.unsupported error", () => {
     const result = validateManifest(
-      input({ rawMux: { manifestVersion: 2, id: "publisher.foo", contributes: {} } }),
+      input({ rawMux: { manifestVersion: 2, id: "publisher.foo", contributes: {} } })
     );
     expect(result.ok).toBe(false);
     expect(result.diagnostics).toHaveLength(1);
@@ -47,7 +39,7 @@ describe("validateManifest envelope", () => {
 
   test("rejects manifest with invalid identity regex", () => {
     const result = validateManifest(
-      input({ rawMux: { manifestVersion: 1, id: "NoDots", contributes: {} } }),
+      input({ rawMux: { manifestVersion: 1, id: "NoDots", contributes: {} } })
     );
     expect(result.ok).toBe(false);
     expect(result.diagnostics.some((d) => d.code === "extension.identity.invalid")).toBe(true);
@@ -61,12 +53,14 @@ describe("validateManifest envelope", () => {
           id: "publisher.foo",
           contributes: { widgets: [] },
         },
-      }),
+      })
     );
     expect(result.ok).toBe(false);
     const codes = result.diagnostics.map((d) => d.code);
     expect(codes).toContain("manifest.contributes.unknown_key");
-    const widgetDiag = result.diagnostics.find((d) => d.code === "manifest.contributes.unknown_key");
+    const widgetDiag = result.diagnostics.find(
+      (d) => d.code === "manifest.contributes.unknown_key"
+    );
     expect(widgetDiag?.severity).toBe("error");
     expect(widgetDiag?.message).toContain("widgets");
   });
@@ -81,13 +75,11 @@ describe("validateManifest envelope", () => {
           icon: "icon.png",
           futureField: { whatever: true },
         },
-      }),
+      })
     );
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    const infoCodes = result.diagnostics
-      .filter((d) => d.severity === "info")
-      .map((d) => d.code);
+    const infoCodes = result.diagnostics.filter((d) => d.severity === "info").map((d) => d.code);
     expect(infoCodes).toContain("manifest.unknown_field");
     const fields = result.diagnostics
       .filter((d) => d.code === "manifest.unknown_field")
@@ -102,8 +94,12 @@ describe("Reserved Extension Identity Prefix", () => {
     const result = validateManifest(
       input({
         rootKind: "user-global",
-        rawMux: { manifestVersion: 1, id: "mux.evil", contributes: { skills: [{ id: "x", body: "x.md" }] } },
-      }),
+        rawMux: {
+          manifestVersion: 1,
+          id: "mux.evil",
+          contributes: { skills: [{ id: "x", body: "x.md" }] },
+        },
+      })
     );
     expect(result.ok).toBe(false);
     const reserved = result.diagnostics.find((d) => d.code === "extension.identity.reserved");
@@ -120,7 +116,7 @@ describe("Reserved Extension Identity Prefix", () => {
       input({
         rootKind: "project-local",
         rawMux: { manifestVersion: 1, id: "mux", contributes: {} },
-      }),
+      })
     );
     expect(result.ok).toBe(false);
     expect(result.diagnostics.some((d) => d.code === "extension.identity.reserved")).toBe(true);
@@ -131,7 +127,7 @@ describe("Reserved Extension Identity Prefix", () => {
       input({
         rootKind: "bundled",
         rawMux: { manifestVersion: 1, id: "mux.platformdemo", contributes: {} },
-      }),
+      })
     );
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -143,7 +139,7 @@ describe("Reserved Extension Identity Prefix", () => {
       input({
         rootKind: "user-global",
         rawMux: { manifestVersion: 1, id: "publisher.muxfoo", contributes: {} },
-      }),
+      })
     );
     expect(result.ok).toBe(true);
   });
@@ -161,7 +157,7 @@ describe("Inferred Registration Permissions", () => {
           },
           requestedPermissions: ["network"],
         },
-      }),
+      })
     );
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -180,7 +176,7 @@ describe("Inferred Registration Permissions", () => {
             themes: [{ id: "my-theme", tokens: { background: "#000" } }],
           },
         },
-      }),
+      })
     );
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -196,7 +192,7 @@ describe("Inferred Registration Permissions", () => {
           id: "publisher.foo",
           contributes: { skills: [] },
         },
-      }),
+      })
     );
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -214,12 +210,12 @@ describe("Inferred Registration Permissions", () => {
           },
           requestedPermissions: ["skill.register", "network"],
         },
-      }),
+      })
     );
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     const skillRegisters = result.manifest.requestedPermissions.filter(
-      (p) => p === "skill.register",
+      (p) => p === "skill.register"
     );
     expect(skillRegisters).toHaveLength(1);
   });
@@ -235,7 +231,7 @@ describe("Inferred Registration Permissions", () => {
             mcpServers: [{ id: "my-mcp" }],
           },
         },
-      }),
+      })
     );
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -258,7 +254,7 @@ describe("per-contribution descriptor handling", () => {
             ],
           },
         },
-      }),
+      })
     );
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -283,7 +279,7 @@ describe("per-contribution descriptor handling", () => {
             ],
           },
         },
-      }),
+      })
     );
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -302,7 +298,7 @@ describe("per-contribution descriptor handling", () => {
             skills: [{ id: "bad", body: "/etc/passwd" }],
           },
         },
-      }),
+      })
     );
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -316,7 +312,7 @@ describe("diagnostic record shape", () => {
       input({
         rawMux: { manifestVersion: 999, id: "publisher.foo", contributes: {} },
         now: 42,
-      }),
+      })
     );
     expect(result.diagnostics.length).toBeGreaterThan(0);
     for (const d of result.diagnostics) {

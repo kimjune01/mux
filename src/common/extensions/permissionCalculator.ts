@@ -68,7 +68,7 @@ function difference(a: readonly string[], b: readonly string[]): string[] {
 function computeDrift(
   current: DistributionIdentity,
   currentRequestedHash: string,
-  record: GrantRecord,
+  record: GrantRecord
 ): DriftStatus | null {
   if (current.name !== record.approvedDistributionIdentity.name) return "package-renamed";
   if (current.version !== record.approvedDistributionIdentity.version) return "version-changed";
@@ -76,9 +76,7 @@ function computeDrift(
   return null;
 }
 
-export function calculatePermissions(
-  input: CalculatePermissionsInput,
-): CalculatePermissionsResult {
+export function calculatePermissions(input: CalculatePermissionsInput): CalculatePermissionsResult {
   const { manifest, grantRecord } = input;
 
   // Vanished extension: a Grant Record exists but the Extension is no longer
@@ -119,7 +117,7 @@ export function calculatePermissions(
     driftStatus = computeDrift(
       manifest.distributionIdentity,
       hashRequestedPermissions(requested),
-      grantRecord,
+      grantRecord
     );
   }
 

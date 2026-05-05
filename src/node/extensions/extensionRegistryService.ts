@@ -6,10 +6,7 @@ import {
   type CandidateContribution,
   type CandidateExtension,
 } from "@/common/extensions/conflictResolver";
-import type {
-  ExtensionStateRecord,
-  GrantRecord,
-} from "@/common/extensions/globalExtensionState";
+import type { ExtensionStateRecord, GrantRecord } from "@/common/extensions/globalExtensionState";
 import {
   CONTRIBUTION_TYPE_REGISTRATION_PERMISSIONS,
   type ExtensionDiagnostic,
@@ -37,9 +34,7 @@ import type { GlobalExtensionStateService } from "@/node/extensions/globalExtens
 import type { ProjectExtensionStateService } from "@/node/extensions/projectExtensionStateService";
 import type { SnapshotCacheService } from "@/node/extensions/snapshotCacheService";
 
-export type ExtensionScope =
-  | { kind: "global" }
-  | { kind: "project-local"; projectPath: string };
+export type ExtensionScope = { kind: "global" } | { kind: "project-local"; projectPath: string };
 
 export type UnavailableReason =
   | "manifest-invalid"
@@ -99,7 +94,7 @@ export interface RegistrySnapshot {
 }
 
 export type DiscoverFn = (
-  input: DiscoverExtensionsInput,
+  input: DiscoverExtensionsInput
 ) => DiscoverySnapshot | Promise<DiscoverySnapshot>;
 
 export type RootsFn = () =>
@@ -346,9 +341,7 @@ export class ExtensionRegistry {
       perFileTimeoutMs: this.options.perFileTimeoutMs,
       now,
     });
-    const splicedRoots = previous.roots.map((r) =>
-      r.rootId === rootId ? discovery.roots[0] : r,
-    );
+    const splicedRoots = previous.roots.map((r) => (r.rootId === rootId ? discovery.roots[0] : r));
     if (!splicedRoots.some((r) => r.rootId === rootId)) {
       splicedRoots.push(discovery.roots[0]);
     }
@@ -359,9 +352,7 @@ export class ExtensionRegistry {
     this.emitter.emit("changed");
   }
 
-  private async preloadState(
-    roots: readonly ExtensionRootDescriptor[],
-  ): Promise<PreloadedState> {
+  private async preloadState(roots: readonly ExtensionRootDescriptor[]): Promise<PreloadedState> {
     const globalState = this.options.globalState.load().state;
     const projectStates = new Map<string, NormalizedProjectExtensionState>();
     const rootIdToProjectPath = new Map<string, string>();
@@ -394,7 +385,7 @@ export class ExtensionRegistry {
   private composeSnapshot(
     discovery: DiscoverySnapshot,
     now: number,
-    preloaded: PreloadedState,
+    preloaded: PreloadedState
   ): RegistrySnapshot {
     const permissions: Record<string, CalculatePermissionsResult> = {};
     const candidates: CandidateExtension[] = [];
@@ -412,7 +403,7 @@ export class ExtensionRegistry {
         for (const c of ext.contributions) {
           const reasons = collectUnavailableReasons(ext, c, permResult, isTrusted);
           const permEntry = permResult.contributions.find(
-            (pc) => pc.type === c.type && pc.id === c.id,
+            (pc) => pc.type === c.type && pc.id === c.id
           );
           descriptors.push({
             type: c.type,
@@ -431,7 +422,7 @@ export class ExtensionRegistry {
         for (const c of ext.contributions) {
           if (!c.activated) continue;
           const permEntry = permResult.contributions.find(
-            (pc) => pc.type === c.type && pc.id === c.id,
+            (pc) => pc.type === c.type && pc.id === c.id
           );
           if (permEntry?.available) allowed.push({ type: c.type, id: c.id });
         }
@@ -452,7 +443,10 @@ export class ExtensionRegistry {
     // alongside other unavailability reasons.
     const conflictByExtension = new Map<string, Set<string>>();
     for (const diag of conflict.diagnostics) {
-      if (diag.code !== "extension.identity.conflict" && diag.code !== "contribution.identity.conflict") {
+      if (
+        diag.code !== "extension.identity.conflict" &&
+        diag.code !== "contribution.identity.conflict"
+      ) {
         continue;
       }
       if (!diag.extensionId) continue;
@@ -511,7 +505,7 @@ function emptySnapshot(now: number): RegistrySnapshot {
 function lookupGrant(
   ext: DiscoveredExtension,
   rootId: string,
-  preloaded: PreloadedState,
+  preloaded: PreloadedState
 ): GrantRecord | undefined {
   if (ext.rootKind === "project-local") {
     const projectPath = preloaded.rootIdToProjectPath.get(rootId);
@@ -523,7 +517,7 @@ function lookupGrant(
 
 function computePermissions(
   ext: DiscoveredExtension,
-  grant: GrantRecord | undefined,
+  grant: GrantRecord | undefined
 ): CalculatePermissionsResult {
   const requirements: ContributionPermissionRequirement[] = ext.manifest.contributions.map((c) => ({
     type: c.type,
@@ -545,14 +539,14 @@ function collectUnavailableReasons(
   ext: DiscoveredExtension,
   contribution: DiscoveredContribution,
   permResult: CalculatePermissionsResult,
-  rootTrusted: boolean,
+  rootTrusted: boolean
 ): UnavailableReason[] {
   const reasons: UnavailableReason[] = [];
   if (!rootTrusted) reasons.push("untrusted-root");
   if (!ext.enabled) reasons.push("disabled");
   if (!ext.granted) reasons.push("ungranted");
   const permEntry = permResult.contributions.find(
-    (pc) => pc.type === contribution.type && pc.id === contribution.id,
+    (pc) => pc.type === contribution.type && pc.id === contribution.id
   );
   if (permEntry && !permEntry.available) reasons.push("missing-permissions");
   if (ext.activated && !contribution.activated) reasons.push("body-failed");
@@ -561,7 +555,7 @@ function collectUnavailableReasons(
 
 function computeStaleRecords(
   preloaded: PreloadedState,
-  liveExtensionIds: ReadonlySet<string>,
+  liveExtensionIds: ReadonlySet<string>
 ): StaleRecord[] {
   const stale: StaleRecord[] = [];
   for (const [extensionId, record] of Object.entries(preloaded.globalState.extensions)) {

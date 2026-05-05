@@ -25,7 +25,7 @@ describe("resolveConflicts — no conflicts", () => {
           rootKind: "project-local",
           contributions: [{ type: "agents", id: "bar-agent" }],
         },
-      ]),
+      ])
     );
     expect(result.diagnostics).toEqual([]);
     expect(result.availableContributions).toEqual([
@@ -59,7 +59,7 @@ describe("resolveConflicts — Extension Identity Conflict", () => {
           rootKind: "project-local",
           contributions: [{ type: "skills", id: "project-skill" }],
         },
-      ]),
+      ])
     );
     // Project-local wins precedence; user-global's contributions are dropped.
     expect(result.availableContributions).toEqual([
@@ -72,7 +72,7 @@ describe("resolveConflicts — Extension Identity Conflict", () => {
     ]);
     // Diagnostic emitted on both involved roots so the conflict is not silent.
     const conflictDiagnostics = result.diagnostics.filter(
-      (d) => d.code === "extension.identity.conflict",
+      (d) => d.code === "extension.identity.conflict"
     );
     expect(conflictDiagnostics).toHaveLength(2);
     for (const d of conflictDiagnostics) {
@@ -99,12 +99,12 @@ describe("resolveConflicts — Extension Identity Conflict", () => {
           rootKind: "user-global",
           contributions: [{ type: "skills", id: "b" }],
         },
-      ]),
+      ])
     );
     expect(result.availableContributions).toEqual([]);
-    expect(
-      result.diagnostics.filter((d) => d.code === "extension.identity.conflict"),
-    ).toHaveLength(2);
+    expect(result.diagnostics.filter((d) => d.code === "extension.identity.conflict")).toHaveLength(
+      2
+    );
   });
 
   test("Core Extension wins identity conflict over higher-precedence non-core root", () => {
@@ -123,7 +123,7 @@ describe("resolveConflicts — Extension Identity Conflict", () => {
           rootKind: "project-local",
           contributions: [{ type: "skills", id: "squatter-skill" }],
         },
-      ]),
+      ])
     );
     expect(result.availableContributions).toEqual([
       {
@@ -133,9 +133,9 @@ describe("resolveConflicts — Extension Identity Conflict", () => {
         rootKind: "bundled",
       },
     ]);
-    expect(
-      result.diagnostics.filter((d) => d.code === "extension.identity.conflict"),
-    ).toHaveLength(2);
+    expect(result.diagnostics.filter((d) => d.code === "extension.identity.conflict")).toHaveLength(
+      2
+    );
   });
 
   test("non-conflicting extensions still produce their contributions even when others conflict", () => {
@@ -156,7 +156,7 @@ describe("resolveConflicts — Extension Identity Conflict", () => {
           rootKind: "user-global",
           contributions: [{ type: "skills", id: "bar-a" }],
         },
-      ]),
+      ])
     );
     expect(result.availableContributions).toEqual([
       {
@@ -183,7 +183,7 @@ describe("resolveConflicts — Contribution Identity Conflict", () => {
           rootKind: "project-local",
           contributions: [{ type: "skills", id: "shared-skill" }],
         },
-      ]),
+      ])
     );
     expect(result.availableContributions).toEqual([
       {
@@ -193,9 +193,7 @@ describe("resolveConflicts — Contribution Identity Conflict", () => {
         rootKind: "project-local",
       },
     ]);
-    const conflicts = result.diagnostics.filter(
-      (d) => d.code === "contribution.identity.conflict",
-    );
+    const conflicts = result.diagnostics.filter((d) => d.code === "contribution.identity.conflict");
     expect(conflicts).toHaveLength(2);
     for (const d of conflicts) {
       expect(d.severity).toBe("warn");
@@ -225,11 +223,11 @@ describe("resolveConflicts — Contribution Identity Conflict", () => {
           rootKind: "user-global",
           contributions: [{ type: "skills", id: "shared-skill" }],
         },
-      ]),
+      ])
     );
     expect(result.availableContributions).toEqual([]);
     expect(
-      result.diagnostics.filter((d) => d.code === "contribution.identity.conflict"),
+      result.diagnostics.filter((d) => d.code === "contribution.identity.conflict")
     ).toHaveLength(2);
   });
 
@@ -246,7 +244,7 @@ describe("resolveConflicts — Contribution Identity Conflict", () => {
           rootKind: "user-global",
           contributions: [{ type: "agents", id: "x" }],
         },
-      ]),
+      ])
     );
     expect(result.diagnostics).toEqual([]);
     expect(result.availableContributions).toHaveLength(2);
@@ -266,7 +264,7 @@ describe("resolveConflicts — Contribution Identity Conflict", () => {
           rootKind: "project-local",
           contributions: [{ type: "skills", id: "shared-skill" }],
         },
-      ]),
+      ])
     );
     // Core Extension's contribution survives; squatter's is dropped.
     expect(result.availableContributions).toEqual([
@@ -278,7 +276,7 @@ describe("resolveConflicts — Contribution Identity Conflict", () => {
       },
     ]);
     expect(
-      result.diagnostics.filter((d) => d.code === "contribution.identity.conflict"),
+      result.diagnostics.filter((d) => d.code === "contribution.identity.conflict")
     ).toHaveLength(2);
   });
 
@@ -303,15 +301,15 @@ describe("resolveConflicts — Contribution Identity Conflict", () => {
           rootKind: "user-global",
           contributions: [{ type: "skills", id: "shared-skill" }],
         },
-      ]),
+      ])
     );
     expect(
-      result.diagnostics.filter((d) => d.code === "contribution.identity.conflict"),
+      result.diagnostics.filter((d) => d.code === "contribution.identity.conflict")
     ).toHaveLength(0);
     expect(
       result.availableContributions.find(
-        (c) => c.id === "shared-skill" && c.extensionId === "publisher.bar",
-      ),
+        (c) => c.id === "shared-skill" && c.extensionId === "publisher.bar"
+      )
     ).toBeDefined();
   });
 });
@@ -332,8 +330,8 @@ describe("resolveConflicts — diagnostic record shape", () => {
             contributions: [{ type: "skills", id: "x" }],
           },
         ],
-        { now: 42 },
-      ),
+        { now: 42 }
+      )
     );
     expect(result.diagnostics.length).toBeGreaterThan(0);
     for (const d of result.diagnostics) {

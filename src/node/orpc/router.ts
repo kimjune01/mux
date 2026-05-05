@@ -107,10 +107,7 @@ function shouldExposeRawQueryError(error: unknown): boolean {
   return RAW_QUERY_USER_ERROR_PATTERNS.some((pattern) => pattern.test(message));
 }
 
-function resolveExtensionScopeOrThrow(
-  context: ORPCContext,
-  rootId: string,
-): ExtensionScope {
+function resolveExtensionScopeOrThrow(context: ORPCContext, rootId: string): ExtensionScope {
   const scope = context.extensionRegistry.resolveScopeByRootId(rootId);
   if (!scope) {
     throw new ORPCError("NOT_FOUND", {

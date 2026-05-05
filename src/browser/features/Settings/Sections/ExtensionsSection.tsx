@@ -775,7 +775,8 @@ export const ExtensionsSection: React.FC = () => {
         e.preventDefault();
         stopKeyboardPropagation(e);
         const idx = orderedExtensions.findIndex((ext) => ext.extensionId === focusedExtensionId);
-        const next = orderedExtensions[Math.min(idx + 1, orderedExtensions.length - 1)] ??
+        const next =
+          orderedExtensions[Math.min(idx + 1, orderedExtensions.length - 1)] ??
           orderedExtensions[0];
         if (next) setFocusedExtensionId(next.extensionId);
         return;
@@ -1038,10 +1039,7 @@ export const ExtensionsSection: React.FC = () => {
         />
       )}
 
-      <ExtensionsCheatSheetModal
-        isOpen={cheatSheetOpen}
-        onClose={() => setCheatSheetOpen(false)}
-      />
+      <ExtensionsCheatSheetModal isOpen={cheatSheetOpen} onClose={() => setCheatSheetOpen(false)} />
     </div>
   );
 };

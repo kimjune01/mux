@@ -50,21 +50,21 @@ describe("ExtensionManifestSchema (v1 envelope)", () => {
   });
 
   test("requires manifestVersion, id, and contributes", () => {
-    expect(ExtensionManifestSchema.safeParse({ id: "publisher.foo", contributes: {} }).success).toBe(
-      false,
-    );
+    expect(
+      ExtensionManifestSchema.safeParse({ id: "publisher.foo", contributes: {} }).success
+    ).toBe(false);
     expect(ExtensionManifestSchema.safeParse({ manifestVersion: 1, contributes: {} }).success).toBe(
-      false,
+      false
     );
-    expect(ExtensionManifestSchema.safeParse({ manifestVersion: 1, id: "publisher.foo" }).success).toBe(
-      false,
-    );
+    expect(
+      ExtensionManifestSchema.safeParse({ manifestVersion: 1, id: "publisher.foo" }).success
+    ).toBe(false);
   });
 
   test("rejects unknown manifestVersion values via discriminated schema", () => {
     for (const version of [0, 2, "1", null]) {
       const result = ExtensionManifestSchema.safeParse(
-        manifest({ manifestVersion: version as unknown }),
+        manifest({ manifestVersion: version as unknown })
       );
       expect(result.success).toBe(false);
     }
@@ -78,7 +78,7 @@ describe("ExtensionManifestSchema (v1 envelope)", () => {
         publisher: "publisher",
         homepage: "https://example.com",
         requestedPermissions: ["network", "shell.execute"],
-      }),
+      })
     );
     expect(parsed.displayName).toBe("Foo");
     expect(parsed.requestedPermissions).toEqual(["network", "shell.execute"]);
@@ -89,7 +89,7 @@ describe("ExtensionManifestSchema (v1 envelope)", () => {
       manifest({
         icon: "icon.png",
         futureField: { whatever: true },
-      }),
+      })
     );
     expect(result.success).toBe(true);
   });
@@ -222,12 +222,12 @@ describe("SkillDescriptorSchema", () => {
   });
 
   test("rejects body paths with traversal or absolute prefix", () => {
-    expect(
-      SkillDescriptorSchema.safeParse({ id: "my-skill", body: "../escape.md" }).success,
-    ).toBe(false);
-    expect(
-      SkillDescriptorSchema.safeParse({ id: "my-skill", body: "/etc/passwd" }).success,
-    ).toBe(false);
+    expect(SkillDescriptorSchema.safeParse({ id: "my-skill", body: "../escape.md" }).success).toBe(
+      false
+    );
+    expect(SkillDescriptorSchema.safeParse({ id: "my-skill", body: "/etc/passwd" }).success).toBe(
+      false
+    );
   });
 
   test("requires id and body", () => {
@@ -245,21 +245,19 @@ describe("AgentDescriptorSchema", () => {
   });
 
   test("rejects unknown descriptorVersion", () => {
-    expect(
-      AgentDescriptorSchema.safeParse({ ...minimal, descriptorVersion: 2 }).success,
-    ).toBe(false);
+    expect(AgentDescriptorSchema.safeParse({ ...minimal, descriptorVersion: 2 }).success).toBe(
+      false
+    );
   });
 
   test("rejects body paths with traversal", () => {
     expect(
-      AgentDescriptorSchema.safeParse({ id: "my-agent", body: "agents/../escape.md" }).success,
+      AgentDescriptorSchema.safeParse({ id: "my-agent", body: "agents/../escape.md" }).success
     ).toBe(false);
   });
 
   test("tolerates additive optional fields", () => {
-    expect(
-      AgentDescriptorSchema.safeParse({ ...minimal, badge: "beta" }).success,
-    ).toBe(true);
+    expect(AgentDescriptorSchema.safeParse({ ...minimal, badge: "beta" }).success).toBe(true);
   });
 });
 
@@ -274,9 +272,9 @@ describe("ThemeDescriptorSchema", () => {
   });
 
   test("rejects unknown descriptorVersion", () => {
-    expect(
-      ThemeDescriptorSchema.safeParse({ ...minimal, descriptorVersion: 2 }).success,
-    ).toBe(false);
+    expect(ThemeDescriptorSchema.safeParse({ ...minimal, descriptorVersion: 2 }).success).toBe(
+      false
+    );
   });
 
   test("rejects unknown token keys (curated whitelist)", () => {
@@ -292,7 +290,7 @@ describe("ThemeDescriptorSchema", () => {
       ThemeDescriptorSchema.safeParse({
         id: "my-theme",
         tokens: { accent: "hsl(210 70% 40%)" },
-      }).success,
+      }).success
     ).toBe(true);
   });
 
@@ -301,7 +299,7 @@ describe("ThemeDescriptorSchema", () => {
       ThemeDescriptorSchema.safeParse({
         id: "my-theme",
         tokens: { background: "" },
-      }).success,
+      }).success
     ).toBe(false);
   });
 });
@@ -354,7 +352,7 @@ describe("RuntimePresetDescriptorSchema", () => {
         id: "my-runtime",
         descriptorVersion: 2,
         runtime: { type: "local" },
-      }).success,
+      }).success
     ).toBe(false);
   });
 });
@@ -371,27 +369,23 @@ describe("CommandDescriptorSchema", () => {
   });
 
   test("rejects unknown descriptorVersion", () => {
-    expect(
-      CommandDescriptorSchema.safeParse({ ...minimal, descriptorVersion: 2 }).success,
-    ).toBe(false);
+    expect(CommandDescriptorSchema.safeParse({ ...minimal, descriptorVersion: 2 }).success).toBe(
+      false
+    );
   });
 
   test("rejects target ids outside the mux.* namespace", () => {
     expect(
-      CommandDescriptorSchema.safeParse({ ...minimal, target: "evil.workspace.create" }).success,
+      CommandDescriptorSchema.safeParse({ ...minimal, target: "evil.workspace.create" }).success
     ).toBe(false);
   });
 
   test("requires a non-empty title", () => {
-    expect(
-      CommandDescriptorSchema.safeParse({ ...minimal, title: "" }).success,
-    ).toBe(false);
+    expect(CommandDescriptorSchema.safeParse({ ...minimal, title: "" }).success).toBe(false);
   });
 
   test("tolerates additive optional fields", () => {
-    expect(
-      CommandDescriptorSchema.safeParse({ ...minimal, keybind: "cmd+k" }).success,
-    ).toBe(true);
+    expect(CommandDescriptorSchema.safeParse({ ...minimal, keybind: "cmd+k" }).success).toBe(true);
   });
 });
 

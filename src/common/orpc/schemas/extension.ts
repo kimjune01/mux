@@ -19,10 +19,9 @@ export const RelativeBodyPathSchema = z
   .string()
   .min(1)
   .refine((p) => !p.includes("\0"), { message: "must not contain null bytes" })
-  .refine(
-    (p) => !p.startsWith("/") && !p.startsWith("\\") && !/^[A-Za-z]:[/\\]/.test(p),
-    { message: "must be a relative path (no absolute paths)" },
-  )
+  .refine((p) => !p.startsWith("/") && !p.startsWith("\\") && !/^[A-Za-z]:[/\\]/.test(p), {
+    message: "must be a relative path (no absolute paths)",
+  })
   .refine((p) => !p.split(/[\\/]/).includes(".."), {
     message: "must not contain .. segments",
   });
@@ -65,11 +64,14 @@ export const ThemeTokensSchema = z.partialRecord(ThemeTokenKeySchema, z.string()
 //   need to repeat the literal in every contribution
 function makeDescriptorSchema<T extends z.ZodRawShape>(fields: T) {
   const v1 = z.object({ descriptorVersion: z.literal(1), ...fields }).passthrough();
-  return z.preprocess((input) => {
-    if (input === null || typeof input !== "object" || Array.isArray(input)) return input;
-    const obj = input as Record<string, unknown>;
-    return "descriptorVersion" in obj ? obj : { ...obj, descriptorVersion: 1 };
-  }, z.discriminatedUnion("descriptorVersion", [v1]));
+  return z.preprocess(
+    (input) => {
+      if (input === null || typeof input !== "object" || Array.isArray(input)) return input;
+      const obj = input as Record<string, unknown>;
+      return "descriptorVersion" in obj ? obj : { ...obj, descriptorVersion: 1 };
+    },
+    z.discriminatedUnion("descriptorVersion", [v1])
+  );
 }
 
 export const SkillDescriptorSchema = makeDescriptorSchema({

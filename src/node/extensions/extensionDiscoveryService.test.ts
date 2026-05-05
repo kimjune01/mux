@@ -24,7 +24,7 @@ interface PackageOpts {
 async function writePackage(
   packagePath: string,
   opts: PackageOpts,
-  files?: Record<string, string>,
+  files?: Record<string, string>
 ): Promise<void> {
   await mkdir(packagePath, { recursive: true });
   await writeFile(
@@ -36,8 +36,8 @@ async function writePackage(
         ...(opts.mux !== undefined ? { mux: opts.mux } : {}),
       },
       null,
-      2,
-    ),
+      2
+    )
   );
   if (files) {
     for (const [rel, content] of Object.entries(files)) {
@@ -50,17 +50,21 @@ async function writePackage(
 
 async function writeRootPackage(
   rootPath: string,
-  dependencies: Record<string, string>,
+  dependencies: Record<string, string>
 ): Promise<void> {
   await mkdir(rootPath, { recursive: true });
   await writeFile(
     path.join(rootPath, "package.json"),
-    JSON.stringify({ name: "mux-extension-root", version: "0.0.0", dependencies }, null, 2),
+    JSON.stringify({ name: "mux-extension-root", version: "0.0.0", dependencies }, null, 2)
   );
 }
 
 function rootDescriptor(
-  partial: Partial<ExtensionRootDescriptor> & { rootId: string; kind: ExtensionRootDescriptor["kind"]; path: string },
+  partial: Partial<ExtensionRootDescriptor> & {
+    rootId: string;
+    kind: ExtensionRootDescriptor["kind"];
+    path: string;
+  }
 ): ExtensionRootDescriptor {
   return { ...partial };
 }
@@ -103,9 +107,7 @@ describe("discoverExtensions — root existence", () => {
   test("existing root with no package.json yields ready+empty (no candidates)", async () => {
     await mkdir(tempDir, { recursive: true });
     const snapshot = await discoverExtensions({
-      roots: [
-        rootDescriptor({ rootId: "user-global", kind: "user-global", path: tempDir }),
-      ],
+      roots: [rootDescriptor({ rootId: "user-global", kind: "user-global", path: tempDir })],
       now: FROZEN_NOW,
     });
     expect(snapshot.roots[0]).toMatchObject({
@@ -185,7 +187,7 @@ describe("discoverExtensions — pre-trust project-local existence-only", () => 
           contributes: { skills: [{ id: "demo", body: "SKILL.md" }] },
         },
       },
-      { "SKILL.md": "# demo" },
+      { "SKILL.md": "# demo" }
     );
 
     const snapshot = await discoverExtensions({
@@ -230,7 +232,7 @@ describe("discoverExtensions — bundled root with demo extension", () => {
           },
         },
       },
-      { "SKILL.md": "# mux-extensions skill body" },
+      { "SKILL.md": "# mux-extensions skill body" }
     );
 
     const snapshot = await discoverExtensions({
@@ -285,7 +287,7 @@ describe("discoverExtensions — bundled root with demo extension", () => {
           },
         },
       },
-      { "SKILL.md": "# mux-extensions skill body" },
+      { "SKILL.md": "# mux-extensions skill body" }
     );
 
     const snapshot = await discoverExtensions({
@@ -376,7 +378,7 @@ describe("discoverExtensions — synthetic Extensions of every contribution type
           },
         },
       },
-      { "skill.md": "# skill", "agent.md": "# agent" },
+      { "skill.md": "# skill", "agent.md": "# agent" }
     );
 
     const snapshot = await discoverExtensions({
@@ -405,7 +407,7 @@ describe("discoverExtensions — synthetic Extensions of every contribution type
         "skills",
         "themes",
         "tools",
-      ].sort(),
+      ].sort()
     );
     // Each contribution should be activated: skills/agents read body files;
     // descriptor-only types activate by virtue of manifest validation.
@@ -630,4 +632,3 @@ describe("discoverExtensions — defaults & shape", () => {
     }
   });
 });
-

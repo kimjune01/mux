@@ -9,10 +9,7 @@ import {
   normalizeProjectExtensionState,
   type NormalizeProjectExtensionStateResult,
 } from "@/common/extensions/projectExtensionState";
-import type {
-  ExtensionStateRecord,
-  GrantRecord,
-} from "@/common/extensions/globalExtensionState";
+import type { ExtensionStateRecord, GrantRecord } from "@/common/extensions/globalExtensionState";
 import { log } from "@/node/services/log";
 
 const execFileAsync = promisify(execFile);
@@ -59,11 +56,7 @@ export class ProjectExtensionStateService {
     await this.write(projectPath, trusted, state.extensions);
   }
 
-  async setEnabled(
-    projectPath: string,
-    extensionId: string,
-    enabled: boolean,
-  ): Promise<void> {
+  async setEnabled(projectPath: string, extensionId: string, enabled: boolean): Promise<void> {
     await this.mutateRecord(projectPath, extensionId, (record) => ({ ...record, enabled }));
   }
 
@@ -102,7 +95,7 @@ export class ProjectExtensionStateService {
   private async mutateRecord(
     projectPath: string,
     extensionId: string,
-    fn: (current: ExtensionStateRecord) => ExtensionStateRecord | null,
+    fn: (current: ExtensionStateRecord) => ExtensionStateRecord | null
   ): Promise<void> {
     const { state } = await this.load(projectPath);
     const next = fn(state.extensions[extensionId] ?? {});
@@ -118,7 +111,7 @@ export class ProjectExtensionStateService {
   private async write(
     projectPath: string,
     rootTrusted: boolean,
-    extensions: Record<string, ExtensionStateRecord>,
+    extensions: Record<string, ExtensionStateRecord>
   ): Promise<void> {
     const filePath = this.filePathFor(projectPath);
     await mkdir(path.dirname(filePath), { recursive: true });
@@ -150,7 +143,7 @@ export class ProjectExtensionStateService {
       const excludePathRes = await execFileAsync(
         "git",
         ["rev-parse", "--git-path", "info/exclude"],
-        { cwd: projectPath, timeout: 10_000 },
+        { cwd: projectPath, timeout: 10_000 }
       );
       const excludePathRaw = excludePathRes.stdout.trim();
       if (excludePathRaw.length === 0) {
@@ -171,7 +164,7 @@ export class ProjectExtensionStateService {
         existing
           .split(/\r?\n/)
           .map((line) => line.trim())
-          .filter((line) => line.length > 0),
+          .filter((line) => line.length > 0)
       );
       if (existingPatterns.has(PROJECT_EXTENSION_STATE_GITIGNORE_PATTERN)) {
         return;
@@ -179,10 +172,7 @@ export class ProjectExtensionStateService {
 
       const needsNewline = existing.length > 0 && !existing.endsWith("\n");
       const updated =
-        existing +
-        (needsNewline ? "\n" : "") +
-        PROJECT_EXTENSION_STATE_GITIGNORE_PATTERN +
-        "\n";
+        existing + (needsNewline ? "\n" : "") + PROJECT_EXTENSION_STATE_GITIGNORE_PATTERN + "\n";
 
       await mkdir(path.dirname(excludeFilePath), { recursive: true });
       await writeFileAtomic(excludeFilePath, updated, "utf-8");

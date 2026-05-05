@@ -5,10 +5,7 @@ import * as os from "os";
 import * as path from "path";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-import {
-  ExtensionRootWatcher,
-  type WatchFn,
-} from "./extensionRootWatcher";
+import { ExtensionRootWatcher, type WatchFn } from "./extensionRootWatcher";
 import type { ExtensionRootDescriptor } from "./extensionDiscoveryService";
 
 const noOp = (): void => undefined;
@@ -302,7 +299,7 @@ describe("ExtensionRootWatcher — real fs integration", () => {
   beforeEach(async () => {
     tempDir = path.join(
       os.tmpdir(),
-      `mux-root-watcher-test-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      `mux-root-watcher-test-${Date.now()}-${Math.random().toString(36).slice(2)}`
     );
     await mkdir(tempDir, { recursive: true });
   });

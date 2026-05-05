@@ -19,7 +19,7 @@ const RELEVANT_FILENAMES = new Set([
 export type WatchFn = (
   target: string,
   options: fs.WatchOptions,
-  listener: (event: fs.WatchEventType, filename: string | null) => void,
+  listener: (event: fs.WatchEventType, filename: string | null) => void
 ) => fs.FSWatcher;
 
 export interface ExtensionRootWatcherOptions {
@@ -99,7 +99,7 @@ export class ExtensionRootWatcher {
       watcher = this.watchFn(
         root.path,
         { persistent: false, recursive: false },
-        (_event, filename) => this.onWatchEvent(filename),
+        (_event, filename) => this.onWatchEvent(filename)
       );
     } catch (error) {
       this.log.debug("Extension Root Watcher: fs.watch failed", root.path, error);

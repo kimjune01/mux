@@ -87,7 +87,9 @@ describe("validateSnapshotCache", () => {
       sha256: "a".repeat(64),
     };
     const result = validateSnapshotCache({
-      raw: buildValidCacheBlob() as Record<string, unknown> & { stateFileFingerprints: StateFileFingerprint[] },
+      raw: buildValidCacheBlob() as Record<string, unknown> & {
+        stateFileFingerprints: StateFileFingerprint[];
+      },
       appVersion: APP_VERSION,
       liveFingerprints: [fingerprint],
     });

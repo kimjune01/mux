@@ -29,7 +29,7 @@ const SAMPLE_GRANT: GrantRecord = {
 
 function makeManifest(
   id: string,
-  contributions: Array<{ type: string; id: string }>,
+  contributions: Array<{ type: string; id: string }>
 ): ValidatedManifest {
   return {
     manifestVersion: 1,
@@ -85,7 +85,7 @@ function makeExtension(opts: {
 function makeRoot(
   rootDesc: ExtensionRootDescriptor,
   extensions: DiscoveredExtension[],
-  trusted = true,
+  trusted = true
 ): RootDiscoveryResult {
   return {
     rootId: rootDesc.rootId,
@@ -100,7 +100,7 @@ function makeRoot(
 }
 
 function stubDiscoverFn(
-  buildRoots: (input: { roots: readonly ExtensionRootDescriptor[] }) => RootDiscoveryResult[],
+  buildRoots: (input: { roots: readonly ExtensionRootDescriptor[] }) => RootDiscoveryResult[]
 ): DiscoverFn {
   return (input) =>
     Promise.resolve({ generatedAt: input.now ?? FROZEN_NOW, roots: buildRoots(input) });
@@ -281,7 +281,7 @@ describe("extensions IPC — trust / untrust", () => {
     const client = createRouterClient(router(), { context: makeContext(env2) });
 
     await expect(client.extensions.trustRoot({ rootId: userRootId })).rejects.toBeInstanceOf(
-      ORPCError,
+      ORPCError
     );
     await env2.cleanup();
   });
@@ -290,7 +290,7 @@ describe("extensions IPC — trust / untrust", () => {
     await env.registry.reload();
     const client = createRouterClient(router(), { context: makeContext(env) });
     await expect(client.extensions.trustRoot({ rootId: "no-such-root" })).rejects.toBeInstanceOf(
-      ORPCError,
+      ORPCError
     );
   });
 });
@@ -353,7 +353,7 @@ describe("extensions IPC — enable / disable / grant / revoke", () => {
   test("enable rejects unknown rootIds", async () => {
     const client = createRouterClient(router(), { context: makeContext(env) });
     await expect(
-      client.extensions.enable({ rootId: "missing", extensionId: "author.skill" }),
+      client.extensions.enable({ rootId: "missing", extensionId: "author.skill" })
     ).rejects.toBeInstanceOf(ORPCError);
   });
 });
@@ -387,7 +387,7 @@ describe("extensions IPC — project-local routing", () => {
               contributions: [{ type: "skills", id: "demo" }],
             }),
           ],
-          true,
+          true
         ),
       ]),
       now: () => FROZEN_NOW,

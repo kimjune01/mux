@@ -1,9 +1,6 @@
 import { z } from "zod";
 import { ExtensionIdentitySchema } from "@/common/orpc/schemas/extension";
-import {
-  ExtensionStateRecordSchema,
-  type ExtensionStateRecord,
-} from "./globalExtensionState";
+import { ExtensionStateRecordSchema, type ExtensionStateRecord } from "./globalExtensionState";
 import type { ExtensionDiagnostic } from "./manifestValidator";
 
 export const PROJECT_EXTENSION_STATE_SCHEMA_VERSION = 1 as const;
@@ -36,7 +33,7 @@ export interface NormalizeProjectExtensionStateOptions {
 }
 
 function emptyResult(
-  extra?: Partial<NormalizeProjectExtensionStateResult>,
+  extra?: Partial<NormalizeProjectExtensionStateResult>
 ): NormalizeProjectExtensionStateResult {
   return {
     state: {
@@ -52,7 +49,7 @@ function emptyResult(
 
 export function normalizeProjectExtensionState(
   raw: unknown,
-  options: NormalizeProjectExtensionStateOptions = {},
+  options: NormalizeProjectExtensionStateOptions = {}
 ): NormalizeProjectExtensionStateResult {
   const now = options.now ?? Date.now();
 
@@ -84,7 +81,7 @@ export function normalizeProjectExtensionState(
           code: "extension.state.schema_version.unsupported",
           severity: "info",
           message: `Project-local extension state schemaVersion ${String(
-            schemaVersion,
+            schemaVersion
           )} is not supported by this build; treating as empty and preserving the file on disk.`,
           occurredAt: now,
         },
@@ -116,7 +113,7 @@ export function normalizeProjectExtensionState(
 
   if (rawExtensions != null && typeof rawExtensions === "object" && !Array.isArray(rawExtensions)) {
     for (const [extensionId, rawRecord] of Object.entries(
-      rawExtensions as Record<string, unknown>,
+      rawExtensions as Record<string, unknown>
     )) {
       const idOk = ExtensionIdentitySchema.safeParse(extensionId);
       if (!idOk.success) {

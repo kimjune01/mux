@@ -122,7 +122,7 @@ describe("GlobalExtensionStateService", () => {
           extensions: { "mux.platformdemo": { enabled: "broken" } },
         },
       }),
-      "utf-8",
+      "utf-8"
     );
     const fresh = new GlobalExtensionStateService(new Config(tempDir));
     const { state, diagnostics } = fresh.load();
@@ -155,7 +155,7 @@ describe("GlobalExtensionStateService", () => {
     expect(result.schemaVersionMismatch).toBe(true);
     expect(result.state.extensions).toEqual({});
     expect(
-      result.diagnostics.some((d) => d.code === "extension.state.schema_version.unsupported"),
+      result.diagnostics.some((d) => d.code === "extension.state.schema_version.unsupported")
     ).toBe(true);
 
     const onDisk = JSON.parse(await readFile(cfgPath, "utf-8")) as { extensions?: unknown };
@@ -175,7 +175,7 @@ describe("GlobalExtensionStateService", () => {
           },
         },
       }),
-      "utf-8",
+      "utf-8"
     );
     const fresh = new GlobalExtensionStateService(new Config(tempDir));
     const { state, diagnostics } = fresh.load();
@@ -196,7 +196,7 @@ describe("GlobalExtensionStateService", () => {
       JSON.stringify({
         extensions: { schemaVersion: 99, extensions: { "publisher.future": { enabled: true } } },
       }),
-      "utf-8",
+      "utf-8"
     );
     const fresh = new GlobalExtensionStateService(new Config(tempDir));
     expect(fresh.load().schemaVersionMismatch).toBe(true);

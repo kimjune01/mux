@@ -39,7 +39,7 @@ export type ValidateSnapshotCacheResult =
   | { ok: false; reason: SnapshotCacheInvalidationReason };
 
 export function validateSnapshotCache(
-  input: ValidateSnapshotCacheInput,
+  input: ValidateSnapshotCacheInput
 ): ValidateSnapshotCacheResult {
   const parsed = SnapshotCacheSchema.safeParse(input.raw);
   if (!parsed.success) {
@@ -57,7 +57,7 @@ export function validateSnapshotCache(
 
 function fingerprintsMatch(
   cached: readonly StateFileFingerprint[],
-  live: readonly StateFileFingerprint[],
+  live: readonly StateFileFingerprint[]
 ): boolean {
   if (cached.length !== live.length) return false;
   const cachedByPath = new Map(cached.map((f) => [f.path, f]));

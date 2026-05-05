@@ -10,7 +10,7 @@ describe("normalizeProjectExtensionState", () => {
   test("missing/undefined block normalizes to empty state with no diagnostics", () => {
     const { state, diagnostics, schemaVersionMismatch } = normalizeProjectExtensionState(
       undefined,
-      { now: NOW },
+      { now: NOW }
     );
     expect(state).toEqual({
       schemaVersion: PROJECT_EXTENSION_STATE_SCHEMA_VERSION,
@@ -80,7 +80,7 @@ describe("normalizeProjectExtensionState", () => {
   test("rootTrusted defaults to false when omitted; true survives round-trip", () => {
     const blockWithoutTrust = { schemaVersion: 1, extensions: {} };
     expect(normalizeProjectExtensionState(blockWithoutTrust, { now: NOW }).state.rootTrusted).toBe(
-      false,
+      false
     );
 
     const blockTrusted = { schemaVersion: 1, rootTrusted: true, extensions: {} };

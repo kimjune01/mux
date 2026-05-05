@@ -134,7 +134,10 @@ async function readPackageJson(packagePath: string): Promise<unknown> {
   return JSON.parse(text) as unknown;
 }
 
-async function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T | typeof TIMEOUT_SENTINEL> {
+async function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number
+): Promise<T | typeof TIMEOUT_SENTINEL> {
   // 0 (or negative) is the degenerate-but-useful "always time out" mode used
   // by tests; setTimeout(_, 0) only schedules for the next tick which races
   // unpredictably against already-resolved promises.
@@ -160,14 +163,14 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 // path under the root's `node_modules`. Returns `undefined` if not present.
 async function resolveDependencyPackagePath(
   rootPath: string,
-  depName: string,
+  depName: string
 ): Promise<string | undefined> {
   const candidate = path.join(rootPath, "node_modules", depName);
   return (await pathExists(candidate)) ? candidate : undefined;
 }
 
 export async function discoverExtensions(
-  input: DiscoverExtensionsInput,
+  input: DiscoverExtensionsInput
 ): Promise<ExtensionSnapshot> {
   const now = input.now ?? Date.now();
   const perRootTimeoutMs = input.perRootTimeoutMs ?? PER_ROOT_TIMEOUT_MS_DEFAULT;
@@ -180,8 +183,8 @@ export async function discoverExtensions(
         now,
         perRootTimeoutMs,
         perFileTimeoutMs,
-      }),
-    ),
+      })
+    )
   );
 
   return { generatedAt: now, roots };
@@ -196,7 +199,7 @@ interface RootContext {
 
 async function discoverRoot(
   root: ExtensionRootDescriptor,
-  ctx: RootContext,
+  ctx: RootContext
 ): Promise<RootDiscoveryResult> {
   const trusted = root.kind === "project-local" ? root.trusted === true : true;
   const result = (overrides: Partial<RootDiscoveryResult>): RootDiscoveryResult => ({
@@ -222,10 +225,7 @@ async function discoverRoot(
     return result({});
   }
 
-  const raceResult = await withTimeout(
-    discoverRootInner(root, ctx, result),
-    ctx.perRootTimeoutMs,
-  );
+  const raceResult = await withTimeout(discoverRootInner(root, ctx, result), ctx.perRootTimeoutMs);
 
   if (raceResult === TIMEOUT_SENTINEL) {
     return result({
@@ -247,7 +247,7 @@ async function discoverRoot(
 async function discoverRootInner(
   root: ExtensionRootDescriptor,
   ctx: RootContext,
-  result: (overrides: Partial<RootDiscoveryResult>) => RootDiscoveryResult,
+  result: (overrides: Partial<RootDiscoveryResult>) => RootDiscoveryResult
 ): Promise<RootDiscoveryResult> {
   let rootPkg: unknown;
   try {
@@ -284,7 +284,9 @@ async function discoverRootInner(
     });
   }
 
-  const directDepNames = isPlainObject(rootPkg.dependencies) ? Object.keys(rootPkg.dependencies) : [];
+  const directDepNames = isPlainObject(rootPkg.dependencies)
+    ? Object.keys(rootPkg.dependencies)
+    : [];
   const diagnostics: ExtensionDiagnostic[] = [];
   const extensions: DiscoveredExtension[] = [];
   for (const depName of directDepNames) {
@@ -305,7 +307,7 @@ interface CandidateResult {
 async function discoverCandidateExtension(
   root: ExtensionRootDescriptor,
   depName: string,
-  ctx: RootContext,
+  ctx: RootContext
 ): Promise<CandidateResult> {
   const packagePath = await resolveDependencyPackagePath(root.path, depName);
   if (!packagePath) {
@@ -364,7 +366,8 @@ async function discoverCandidateExtension(
   const packageName = typeof pkg.name === "string" ? pkg.name : depName;
   const packageVersion = typeof pkg.version === "string" ? pkg.version : "0.0.0";
 
-  const contributions: DiscoveredContribution[] = manifest.contributions.map(toDiscoveredContribution);
+  const contributions: DiscoveredContribution[] =
+    manifest.contributions.map(toDiscoveredContribution);
 
   const isBundled = root.kind === "bundled";
   const stateCtx: DiscoveryStateLookupContext = {
@@ -392,7 +395,7 @@ async function discoverCandidateExtension(
         packagePath,
         manifest.contributions[i],
         contributions[i],
-        ctx,
+        ctx
       );
       contributions[i] = activationResult.contribution;
       if (!activationResult.contribution.activated) allActivated = false;
@@ -450,7 +453,7 @@ async function activateContribution(
   packagePath: string,
   validated: ValidatedContribution,
   contribution: DiscoveredContribution,
-  ctx: RootContext,
+  ctx: RootContext
 ): Promise<ActivationResult> {
   const diagnostics: ExtensionDiagnostic[] = [];
 
@@ -481,9 +484,12 @@ async function activateContribution(
   const containResult = await withTimeout(
     ensureExtensionPathContained(packagePath, bodyPath).then(
       (v) => ({ ok: true as const, value: v }),
-      (err: unknown) => ({ ok: false as const, error: err instanceof Error ? err : new Error(String(err)) }),
+      (err: unknown) => ({
+        ok: false as const,
+        error: err instanceof Error ? err : new Error(String(err)),
+      })
     ),
-    ctx.perFileTimeoutMs,
+    ctx.perFileTimeoutMs
   );
   if (containResult === TIMEOUT_SENTINEL) {
     diagnostics.push({
@@ -511,9 +517,12 @@ async function activateContribution(
   const readResult = await withTimeout(
     fsPromises.readFile(containResult.value.realPath, "utf-8").then(
       (v) => ({ ok: true as const, value: v }),
-      (err: unknown) => ({ ok: false as const, error: err instanceof Error ? err : new Error(String(err)) }),
+      (err: unknown) => ({
+        ok: false as const,
+        error: err instanceof Error ? err : new Error(String(err)),
+      })
     ),
-    ctx.perFileTimeoutMs,
+    ctx.perFileTimeoutMs
   );
   if (readResult === TIMEOUT_SENTINEL) {
     diagnostics.push({
