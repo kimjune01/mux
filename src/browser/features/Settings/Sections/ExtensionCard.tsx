@@ -334,7 +334,7 @@ const PermissionsBlock: React.FC<PermissionsBlockProps> = ({ extension, permissi
             Inferred Registration Permissions ({inferred.length})
           </span>
           <a
-            href="https://docs.mux.dev/extensions/permissions#inferred-registration-permissions"
+            href="https://mux.coder.com/extensions/authoring#permissions"
             target="_blank"
             rel="noreferrer noopener"
             className="text-accent hover:underline"
