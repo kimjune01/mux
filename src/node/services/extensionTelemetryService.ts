@@ -5,9 +5,8 @@
  * (`gateExtensionTelemetryEvent`) so every Extension event passes through
  * the allowlist + identifier-gating before reaching PostHog.
  *
- * Callers should never bypass this layer to call TelemetryService directly
- * for Extension events — the layer is what enforces the privacy invariants
- * documented in CONTEXT.md / PRD §Telemetry.
+ * Callers should never bypass this layer for Extension events; it enforces
+ * the telemetry privacy invariants before data reaches PostHog.
  */
 
 import {

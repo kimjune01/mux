@@ -180,7 +180,10 @@ describe("ExtensionRegistry — capability vs inspection paths", () => {
     // Seed grant so calculator emits effective permission for skill.register.
     await env.globalState.setGrant("mux.platformdemo", {
       grantedPermissions: ["skill.register"],
-      approvedDistributionIdentity: { name: "@coder/mux-extension-platform-demo", version: "0.1.0" },
+      approvedDistributionIdentity: {
+        name: "@coder/mux-extension-platform-demo",
+        version: "0.1.0",
+      },
       requestedPermissionsHash: "abc",
     });
   });
@@ -220,9 +223,8 @@ describe("ExtensionRegistry — capability vs inspection paths", () => {
   });
 });
 
-// PRD §Permission Model: bundled Extensions are granted by Mux/Governor
-// policy, not user consent. A fresh-install Demo Extension must surface as
-// Available with no manual grant — verified end-to-end at the Registry layer.
+// Bundled Extensions are policy-granted, not user-consented. A fresh-install
+// Demo Extension must be available with no manual grant.
 describe("ExtensionRegistry — bundled policy auto-grant", () => {
   let env: Awaited<ReturnType<typeof createTestExtensionRegistry>>;
   const bundledRoot: ExtensionRootDescriptor = {
@@ -819,7 +821,12 @@ describe("ExtensionRegistry — discovers real extensions when wired to discover
           dependencies: { "@coder/mux-extension-platform-demo": "0.0.1" },
         })
       );
-      const demoPath = path.join(extensionsDir, "node_modules", "@coder", "mux-extension-platform-demo");
+      const demoPath = path.join(
+        extensionsDir,
+        "node_modules",
+        "@coder",
+        "mux-extension-platform-demo"
+      );
       await fsp.mkdir(demoPath, { recursive: true });
       await fsp.writeFile(
         path.join(demoPath, "package.json"),
@@ -852,7 +859,10 @@ describe("ExtensionRegistry — discovers real extensions when wired to discover
         await env.globalState.setEnabled("mux.platformdemo", true);
         await env.globalState.setGrant("mux.platformdemo", {
           grantedPermissions: ["skill.register"],
-          approvedDistributionIdentity: { name: "@coder/mux-extension-platform-demo", version: "0.1.0" },
+          approvedDistributionIdentity: {
+            name: "@coder/mux-extension-platform-demo",
+            version: "0.1.0",
+          },
           requestedPermissionsHash: "hash",
         });
         await env.registry.reload();

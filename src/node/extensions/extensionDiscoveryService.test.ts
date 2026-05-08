@@ -219,7 +219,12 @@ describe("discoverExtensions — bundled root with demo extension", () => {
   test("bundled root with @coder/mux-extension-platform-demo discovers the demo skill", async () => {
     const extensionsDir = path.join(tempDir, "extensions");
     await writeRootPackage(extensionsDir, { "@coder/mux-extension-platform-demo": "0.0.1" });
-    const demoPath = path.join(extensionsDir, "node_modules", "@coder", "mux-extension-platform-demo");
+    const demoPath = path.join(
+      extensionsDir,
+      "node_modules",
+      "@coder",
+      "mux-extension-platform-demo"
+    );
     await writePackage(
       demoPath,
       {
@@ -265,10 +270,8 @@ describe("discoverExtensions — bundled root with demo extension", () => {
       id: "mux-extensions",
       bodyPath: "SKILL.md",
     });
-    // Bundled Extensions are policy-granted (PRD §Permission Model), so they
-    // activate on a fresh install with no persisted Grant Record. The Demo
-    // Extension's body file (SKILL.md) is therefore read by Activation
-    // Discovery on the first reload.
+    // Bundled Extensions are policy-granted, so the Demo Extension activates
+    // on a fresh install with no persisted Grant Record.
     expect(ext.granted).toBe(true);
     expect(ext.activated).toBe(true);
     expect(ext.contributions[0].activated).toBe(true);
@@ -277,7 +280,12 @@ describe("discoverExtensions — bundled root with demo extension", () => {
   test("bundled root with grant runs Activation Discovery and reads SKILL.md", async () => {
     const extensionsDir = path.join(tempDir, "extensions");
     await writeRootPackage(extensionsDir, { "@coder/mux-extension-platform-demo": "0.0.1" });
-    const demoPath = path.join(extensionsDir, "node_modules", "@coder", "mux-extension-platform-demo");
+    const demoPath = path.join(
+      extensionsDir,
+      "node_modules",
+      "@coder",
+      "mux-extension-platform-demo"
+    );
     await writePackage(
       demoPath,
       {

@@ -172,9 +172,6 @@ export const createAgentSkillListTool: ToolFactory = (config: ToolConfiguration)
             roots,
             containment: skillCtx.containment,
             dedupeByName: false,
-            // Extension-contributed skills (PRD §Skills capability-consumed)
-            // live alongside project / global / built-in in the unified
-            // discovery, so the model's agent_skill_list sees them too.
             extensionSkills: config.extensionSkills,
           });
           const skills = discovered
@@ -278,14 +275,8 @@ export const createAgentSkillListTool: ToolFactory = (config: ToolConfiguration)
           }
         }
 
-        // Extension-contributed skills (PRD §Skills capability-consumed)
-        // live inside the bundled / user-global / project-local Extension
-        // packages, not under any of the hand-walked filesystem roots above.
-        // Append them with scope:"extension" so the agent's
-        // agent_skill_list({includeUnadvertised:true}) surfaces them
-        // alongside project / global skills, dedupe-by-name to honor the
-        // project > global > extension > built-in precedence already used
-        // by discoverAgentSkills.
+        // Extension skills live in packages, not under the hand-walked roots above.
+        // Append them after project/global skills so local customizations win.
         if (config.extensionSkills) {
           const knownNames = new Set(skills.map((s) => s.name));
           for (const ext of config.extensionSkills) {

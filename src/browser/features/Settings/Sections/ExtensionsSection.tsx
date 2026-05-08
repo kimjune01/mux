@@ -1022,7 +1022,6 @@ export const ExtensionsSection: React.FC = () => {
                 key={`${record.rootId}:${record.extensionId}`}
                 record={record}
                 onForget={handleForgetStale}
-                onKeep={() => undefined}
               />
             ))}
           </div>

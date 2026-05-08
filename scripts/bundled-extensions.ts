@@ -75,8 +75,7 @@ async function discoverBundledExtensionPackages(): Promise<BundledExtensionPacka
     if (!("mux" in pkg)) continue;
     out.push({ packageDir, dirName: entry.name, pkg, rawMux: pkg.mux });
   }
-  // Stable ordering: directory name asc.
-  out.sort((a, b) => (a.dirName < b.dirName ? -1 : a.dirName > b.dirName ? 1 : 0));
+  out.sort((a, b) => a.dirName.localeCompare(b.dirName));
   return out;
 }
 
@@ -103,9 +102,7 @@ async function cmdValidate(): Promise<number> {
     if (!result.ok) failed++;
   }
 
-  // Lockstep version enforcement (PRD §441): every bundled extension must
-  // ship at the same version as the Mux app so packaged artifacts are
-  // upgraded as a single unit. Drift breaks `make static-check`.
+  // Bundled extensions ship with the app, so version drift breaks release reproducibility.
   const rootPkg = await readJson(path.join(REPO_ROOT, "package.json"));
   const rootVersion = typeof rootPkg.version === "string" ? rootPkg.version : "";
   for (const p of packages) {
@@ -128,7 +125,6 @@ async function cmdBuild(): Promise<number> {
     const hasBuild =
       typeof scripts === "object" &&
       scripts !== null &&
-      "build" in scripts &&
       typeof (scripts as Record<string, unknown>).build === "string";
     if (!hasBuild) {
       console.log(`[bundled-extensions] build: ${p.dirName} (no build script, skipping)`);
@@ -164,14 +160,19 @@ async function packPackage(packageDir: string, destDir: string): Promise<string>
       `bun pm pack failed for ${packageDir}: ${result.stderr ?? ""} ${result.stdout ?? ""}`
     );
   }
-  // `bun pm pack --quiet` prints the absolute tarball path. Older Bun
-  // versions print just the basename; fall back to joining when the printed
-  // value is not absolute.
-  const printed = (result.stdout ?? "").trim().split(/\s+/).pop();
-  if (!printed) {
-    throw new Error(`bun pm pack produced no tarball name for ${packageDir}`);
+  const printed = (result.stdout ?? "")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .find((line) => line.endsWith(".tgz"));
+  if (printed) {
+    return path.isAbsolute(printed) ? printed : path.join(destDir, printed);
   }
-  return path.isAbsolute(printed) ? printed : path.join(destDir, printed);
+
+  const tarballs = (await readdir(destDir)).filter((entry) => entry.endsWith(".tgz"));
+  if (tarballs.length !== 1) {
+    throw new Error(`bun pm pack produced no unique tarball for ${packageDir}`);
+  }
+  return path.join(destDir, tarballs[0]);
 }
 
 function extractTarball(tarball: string, destDir: string): void {

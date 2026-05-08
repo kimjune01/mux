@@ -225,12 +225,14 @@ export class ExtensionRegistry {
           const id = typeof descriptor.id === "string" ? descriptor.id : null;
           const body = typeof descriptor.body === "string" ? descriptor.body : null;
           if (!id || !body) continue;
-          const description = typeof descriptor.description === "string" ? descriptor.description : "";
+          const description =
+            typeof descriptor.description === "string" ? descriptor.description : "";
           // Authors may set advertise:false to keep a skill invokable but
           // hidden from the advertised slash-menu index, mirroring SKILL.md
           // frontmatter semantics for project / global skills.
           const advertise = typeof descriptor.advertise === "boolean" ? descriptor.advertise : true;
-          const displayName = typeof descriptor.displayName === "string" ? descriptor.displayName : id;
+          const displayName =
+            typeof descriptor.displayName === "string" ? descriptor.displayName : id;
           sources.push({
             name: id,
             displayName,
@@ -609,9 +611,8 @@ function lookupGrant(
   return preloaded.globalState.extensions[ext.extensionId]?.grant;
 }
 
-// Mux/Governor policy grant for bundled Extensions (PRD §Permission Model).
-// Mirrors what the Consent Shortcut would store, but is never persisted —
-// recomputed on every reload so distribution-identity drift can never accrue.
+// Bundled Extension grants are policy-derived and recomputed on every reload;
+// they are never persisted, so distribution-identity drift cannot accrue.
 function synthesizePolicyGrant(ext: DiscoveredExtension): GrantRecord {
   return {
     grantedPermissions: [...ext.manifest.requestedPermissions],
@@ -630,7 +631,8 @@ function computePermissions(
     registrationPermission:
       CONTRIBUTION_TYPE_REGISTRATION_PERMISSIONS[c.type] ?? `${c.type}.register`,
   }));
-  const effectiveGrant = grant ?? (ext.rootKind === "bundled" ? synthesizePolicyGrant(ext) : undefined);
+  const effectiveGrant =
+    grant ?? (ext.rootKind === "bundled" ? synthesizePolicyGrant(ext) : undefined);
   return calculatePermissions({
     manifest: {
       requestedPermissions: ext.manifest.requestedPermissions,

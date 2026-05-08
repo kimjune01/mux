@@ -377,14 +377,10 @@ async function discoverCandidateExtension(
     isBundled,
   };
   const enabled = ctx.state?.isEnabled?.(stateCtx) ?? isBundled;
-  // Bundled Extensions are granted by Mux/Governor policy (PRD §Permission
-  // Model), not by user consent. Treat them as granted at the activation gate
-  // so the Demo Extension's contributions activate on a fresh install without
-  // a Pending re-grant prompt; the Registry synthesizes the matching policy
-  // Grant Record for the Permission Calculator alongside this gate.
+  // Bundled Extensions are policy-granted so the Demo Extension activates on a fresh install.
   const granted = isBundled || ctx.state?.getGrantRecord?.(stateCtx) !== undefined;
 
-  // Activation gate per PRD §Discovery: trusted root + enabled + granted.
+  // Activation requires a trusted root, enablement, and grants.
   const activationEligible =
     (root.kind === "bundled" || root.kind === "user-global" || root.trusted === true) &&
     enabled &&

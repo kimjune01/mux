@@ -487,9 +487,6 @@ export const ExtensionCard: React.FC<ExtensionCardProps> = ({
 }) => {
   const [localExpanded, setLocalExpanded] = useState(false);
   const expanded = localExpanded || forceExpanded === true;
-  const setExpanded = (value: boolean | ((v: boolean) => boolean)) => {
-    setLocalExpanded(value);
-  };
   const [busy, setBusy] = useState(false);
   const desktop = isDesktopMode();
   const { copied: pathCopied, copyToClipboard } = useCopyToClipboard();
@@ -557,7 +554,7 @@ export const ExtensionCard: React.FC<ExtensionCardProps> = ({
     >
       <button
         type="button"
-        onClick={() => setExpanded((v) => !v)}
+        onClick={() => setLocalExpanded((v) => !v)}
         aria-expanded={expanded}
         aria-controls={`ext-card-body-${extension.extensionId}`}
         className="hover:bg-hover/30 flex w-full items-start justify-between gap-3 px-3 py-2 text-left transition-colors"
@@ -744,7 +741,7 @@ export const ExtensionCard: React.FC<ExtensionCardProps> = ({
 export interface StaleRecordCardProps {
   record: StaleRecord;
   onForget: (rootId: string, extensionId: string) => void;
-  onKeep: () => void;
+  onKeep?: () => void;
 }
 
 export const StaleRecordCard: React.FC<StaleRecordCardProps> = ({ record, onForget, onKeep }) => {
@@ -789,10 +786,12 @@ export const StaleRecordCard: React.FC<StaleRecordCardProps> = ({ record, onForg
           <XCircle className="h-3.5 w-3.5" />
           Forget
         </Button>
-        <Button variant="outline" size="sm" onClick={onKeep} aria-label="Keep stale record">
-          <CheckCircle2 className="h-3.5 w-3.5" />
-          Keep
-        </Button>
+        {onKeep && (
+          <Button variant="outline" size="sm" onClick={onKeep} aria-label="Keep stale record">
+            <CheckCircle2 className="h-3.5 w-3.5" />
+            Keep
+          </Button>
+        )}
       </div>
     </div>
   );

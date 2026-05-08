@@ -1,9 +1,6 @@
 import { z } from "zod";
 
-// "extension" is a fourth scope for skills contributed by Mux Extensions
-// (PRD §Skills capability-consumed). They live alongside built-in skills in
-// precedence (project > global > extension > built-in) so that user-authored
-// skills can still shadow an extension-provided skill of the same name.
+// Extension-contributed skills sit below project/global custom skills and above built-ins.
 export const AgentSkillScopeSchema = z.enum(["project", "global", "extension", "built-in"]);
 
 /**

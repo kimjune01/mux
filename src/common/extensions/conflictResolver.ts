@@ -31,9 +31,8 @@ export interface ResolveConflictsResult {
   diagnostics: ExtensionDiagnostic[];
 }
 
-// Effective precedence: a Core (bundled + isCore) Extension always outranks
-// non-core roots — Core Extension contributions cannot be shadowed (PRD §323).
-// Non-core ordering is project-local > user-global > non-core bundled.
+// Core Extension contributions cannot be shadowed; otherwise project-local
+// outranks user-global, and user-global outranks non-core bundled.
 function precedenceScore(c: CandidateExtension): number {
   if (c.rootKind === "bundled" && c.isCore) return 4;
   if (c.rootKind === "project-local") return 3;

@@ -284,13 +284,9 @@ async function readSkillDescriptorFromDir(
   }
 }
 
-// Resolved skill sources contributed by Mux Extensions (PRD §Skills
-// capability-consumed). The router supplies these from
-// `extensionRegistry.getSkillSources()`; tests can omit them. Names that
-// collide with project / global skills are shadowed by user-authored skills,
-// which keeps an installed extension from silently overriding a hand-edited
-// `~/.mux/skills/<name>/SKILL.md` (precedence is project > global > extension
-// > built-in). Body files are read from the host filesystem at request time.
+// Skill sources supplied by ExtensionRegistry. User-authored project/global
+// skills keep precedence over same-name extension skills; body files are read
+// from the host filesystem at request time.
 export interface ExtensionSkillSource {
   name: string;
   description: string;
@@ -717,9 +713,7 @@ export async function readAgentSkill(
     };
     const validated = AgentSkillPackageSchema.safeParse(pkg);
     if (!validated.success) {
-      throw new Error(
-        `Invalid extension skill package for '${name}': ${validated.error.message}`
-      );
+      throw new Error(`Invalid extension skill package for '${name}': ${validated.error.message}`);
     }
     return {
       package: validated.data,

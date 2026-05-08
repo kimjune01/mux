@@ -57,11 +57,11 @@ export function formatSnapshotForDebug(
   const matchedRoot = snapshot.roots.find((r) => r.rootId === filterRootId);
   const matchedExtensionIds = new Set((matchedRoot?.extensions ?? []).map((e) => e.extensionId));
 
-  const filteredPermissions: RegistrySnapshot["permissions"] = {};
-  for (const extensionId of matchedExtensionIds) {
-    const entry = snapshot.permissions[extensionId];
-    if (entry) filteredPermissions[extensionId] = entry;
-  }
+  const filteredPermissions: RegistrySnapshot["permissions"] = Object.fromEntries(
+    Object.entries(snapshot.permissions).filter(([extensionId]) =>
+      matchedExtensionIds.has(extensionId)
+    )
+  );
 
   const filtered: RegistrySnapshot = {
     generatedAt: snapshot.generatedAt,

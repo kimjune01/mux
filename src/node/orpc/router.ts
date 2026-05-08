@@ -117,6 +117,19 @@ function resolveExtensionScopeOrThrow(context: ORPCContext, rootId: string): Ext
   return scope;
 }
 
+function resolveProjectLocalExtensionScopeOrThrow(
+  context: ORPCContext,
+  rootId: string
+): Extract<ExtensionScope, { kind: "project-local" }> {
+  const scope = resolveExtensionScopeOrThrow(context, rootId);
+  if (scope.kind !== "project-local") {
+    throw new ORPCError("NOT_FOUND", {
+      message: `rootId ${JSON.stringify(rootId)} does not resolve to a project-local Extension Root.`,
+    });
+  }
+  return scope;
+}
+
 /**
  * Resolves runtime and discovery path for agent operations.
  * - When workspaceId is provided: uses workspace's runtime config (SSH, local, worktree)
@@ -5071,24 +5084,14 @@ export const router = (authToken?: string) => {
         .input(schemas.extensions.trustRoot.input)
         .output(schemas.extensions.trustRoot.output)
         .handler(async ({ context, input }) => {
-          const scope = context.extensionRegistry.resolveScopeByRootId(input.rootId);
-          if (scope?.kind !== "project-local") {
-            throw new ORPCError("NOT_FOUND", {
-              message: `rootId ${JSON.stringify(input.rootId)} does not resolve to a project-local Extension Root.`,
-            });
-          }
+          const scope = resolveProjectLocalExtensionScopeOrThrow(context, input.rootId);
           await context.extensionRegistry.trustRoot(scope.projectPath);
         }),
       untrustRoot: t
         .input(schemas.extensions.untrustRoot.input)
         .output(schemas.extensions.untrustRoot.output)
         .handler(async ({ context, input }) => {
-          const scope = context.extensionRegistry.resolveScopeByRootId(input.rootId);
-          if (scope?.kind !== "project-local") {
-            throw new ORPCError("NOT_FOUND", {
-              message: `rootId ${JSON.stringify(input.rootId)} does not resolve to a project-local Extension Root.`,
-            });
-          }
+          const scope = resolveProjectLocalExtensionScopeOrThrow(context, input.rootId);
           await context.extensionRegistry.untrustRoot(scope.projectPath);
         }),
       enable: t
