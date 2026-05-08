@@ -204,7 +204,7 @@ export class ExtensionRegistry {
   // (so the agentSkills service never sees a permission-gated skill) and
   // skills with descriptor shapes that don't satisfy the resolver — keeping
   // the merge into the host skill registry resilient to authoring errors.
-  getSkillSources(): ExtensionSkillSource[] {
+  getSkillSources(projectPath?: string): ExtensionSkillSource[] {
     if (!this.liveSnapshot) return [];
     const available = new Set(
       this.liveSnapshot.availableContributions
@@ -213,6 +213,9 @@ export class ExtensionRegistry {
     );
     const sources: ExtensionSkillSource[] = [];
     for (const root of this.liveSnapshot.roots) {
+      if (root.kind === "project-local" && projectPathFromProjectLocalRoot(root) !== projectPath) {
+        continue;
+      }
       for (const ext of root.extensions) {
         for (const contribution of ext.contributions) {
           if (contribution.type !== "skills") continue;
@@ -358,7 +361,10 @@ export class ExtensionRegistry {
       for (const ext of root.extensions) {
         if (ext.extensionId !== extensionId) continue;
         if (scope.kind === "global" && ext.rootKind === "project-local") continue;
-        if (scope.kind === "project-local" && ext.rootKind !== "project-local") continue;
+        if (scope.kind === "project-local") {
+          if (ext.rootKind !== "project-local") continue;
+          if (projectPathFromProjectLocalRoot(root) !== scope.projectPath) continue;
+        }
         return ext.manifest.requestedPermissions;
       }
     }

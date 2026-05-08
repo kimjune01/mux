@@ -377,7 +377,7 @@ describe("ExtensionRegistry — bundled policy auto-grant", () => {
       await env.projectState.setGrant(projectRoot.path, duplicateId, SAMPLE_GRANT);
       await env.registry.reload();
 
-      const sources = env.registry.getSkillSources();
+      const sources = env.registry.getSkillSources(projectPath);
       expect(sources).toHaveLength(1);
       expect(sources[0]?.bodyAbsolutePath).toBe("/project/same-skill.md");
     } finally {
