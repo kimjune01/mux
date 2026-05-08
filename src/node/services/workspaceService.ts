@@ -15,7 +15,7 @@ import { delegatedToolCallManager } from "@/node/services/delegatedToolCallManag
 import { log } from "@/node/services/log";
 import { isPathInsideDir } from "@/node/utils/pathUtils";
 import { AgentSession } from "@/node/services/agentSession";
-import type { ExtensionSkillSource } from "@/node/services/agentSkills/agentSkillsService";
+import type { ExtensionSkillSource } from "@/common/extensions/extensionSkillSource";
 import type { HistoryService } from "@/node/services/historyService";
 import type { AIService } from "@/node/services/aiService";
 import type { InitStateManager } from "@/node/services/initStateManager";

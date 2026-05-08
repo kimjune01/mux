@@ -412,8 +412,8 @@ const RootEmptyState: React.FC<RootEmptyStateProps> = ({
         <div className="border-warning/30 bg-warning/10 text-warning rounded-md border px-3 py-2 text-xs">
           <p>
             This project&apos;s local Extensions root has not been trusted. Trust the project (or
-            this root) to allow Mux to discover Extensions from{" "}
-            <code className="font-mono">.mux/extensions</code>.
+            this root) to allow Mux to discover Extensions from the
+            <code className="font-mono">.mux/extensions</code> directory.
           </p>
         </div>
       );

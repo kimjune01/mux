@@ -71,6 +71,7 @@ import {
 } from "@/node/runtime/runtimeHelpers";
 import { hasNonEmptyPlanFile } from "@/node/utils/runtime/helpers";
 import { isExecLikeEditingCapableInResolvedChain } from "@/common/utils/agentTools";
+import type { ExtensionSkillSource } from "@/common/extensions/extensionSkillSource";
 import {
   readAgentDefinition,
   resolveAgentFrontmatter,
@@ -121,10 +122,7 @@ import {
   isNonRetryableStreamError,
 } from "@/common/utils/messages/retryEligibility";
 import { createDisplayUsage } from "@/common/utils/tokens/displayUsage";
-import {
-  readAgentSkill,
-  type ExtensionSkillSource,
-} from "@/node/services/agentSkills/agentSkillsService";
+import { readAgentSkill } from "@/node/services/agentSkills/agentSkillsService";
 import {
   createLoadedSkillSnapshot,
   extractLoadedSkillSnapshotsFromMessages,

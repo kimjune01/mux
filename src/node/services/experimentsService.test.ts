@@ -215,7 +215,7 @@ describe("ExperimentsService", () => {
     expect(setFeatureFlagVariant).toHaveBeenCalledWith(EXPERIMENT_IDS.PORTABLE_DESKTOP, null);
   });
 
-  test("returns disabled when telemetry is disabled", async () => {
+  test("falls back to false for default-off experiments when telemetry is disabled", async () => {
     const telemetryService = {
       getPostHogClient: mock(() => null),
       getDistinctId: mock(() => null),

@@ -31,6 +31,7 @@ import {
   type ExtensionSnapshot as DiscoverySnapshot,
   type RootDiscoveryResult,
 } from "@/node/extensions/extensionDiscoveryService";
+import type { ExtensionSkillSource } from "@/common/extensions/extensionSkillSource";
 import type { GlobalExtensionStateService } from "@/node/extensions/globalExtensionStateService";
 import type { ProjectExtensionStateService } from "@/node/extensions/projectExtensionStateService";
 import type { SnapshotCacheService } from "@/node/extensions/snapshotCacheService";
@@ -92,19 +93,6 @@ export interface RegistrySnapshot {
   descriptors: InspectionDescriptor[];
   permissions: Record<string, CalculatePermissionsResult>;
   staleRecords: StaleRecord[];
-}
-
-// Resolved skill contribution from the live Extension Snapshot, ready for
-// agentSkillsService to merge into the host skill registry. Path is absolute
-// (Extension package root + relative body path) so the consumer doesn't need
-// to know about extension internals.
-export interface ExtensionSkillSource {
-  name: string;
-  displayName: string;
-  description: string;
-  advertise: boolean;
-  bodyAbsolutePath: string;
-  extensionId: string;
 }
 
 export type DiscoverFn = (

@@ -610,9 +610,11 @@ Body content from extension
     const extensionSkills = [
       {
         name: "mux-extensions",
+        displayName: "Mux Extensions",
         description: "Demo extension skill",
         advertise: true,
         bodyAbsolutePath: bodyPath,
+        extensionId: "mux.platformdemo",
       },
     ];
 
@@ -626,6 +628,34 @@ Body content from extension
     expect(resolved.package.scope).toBe("extension");
     expect(resolved.package.frontmatter.name).toBe("mux-extensions");
     expect(resolved.package.body).toContain("Body content from extension");
+  });
+
+  test("readAgentSkill falls back when an extension skill body disappears", async () => {
+    using project = new DisposableTempDir("agent-skills-project");
+    using global = new DisposableTempDir("agent-skills-global");
+
+    const roots = {
+      projectRoot: path.join(project.path, ".mux", "skills"),
+      globalRoot: global.path,
+    };
+    const runtime = new LocalRuntime(project.path);
+    const name = SkillNameSchema.parse("mux-docs");
+
+    const resolved = await readAgentSkill(runtime, project.path, name, {
+      roots,
+      extensionSkills: [
+        {
+          name,
+          displayName: "Mux Docs",
+          description: "stale extension descriptor",
+          advertise: true,
+          bodyAbsolutePath: path.join(project.path, "missing-extension-skill.md"),
+          extensionId: "publisher.docs",
+        },
+      ],
+    });
+
+    expect(resolved.package.scope).toBe("built-in");
   });
 
   test("project skills shadow extension skills of the same name", async () => {
@@ -654,9 +684,11 @@ ext body
     const extensionSkills = [
       {
         name: "shared-name",
+        displayName: "Shared Name",
         description: "from extension",
         advertise: true,
         bodyAbsolutePath: bodyPath,
+        extensionId: "publisher.skills",
       },
     ];
 

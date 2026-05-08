@@ -1,3 +1,4 @@
+import * as fs from "fs/promises";
 import * as path from "path";
 import { DEFAULT_CODER_ARCHIVE_BEHAVIOR } from "@/common/config/coderArchiveBehavior";
 import { DEFAULT_WORKTREE_ARCHIVE_BEHAVIOR } from "@/common/config/worktreeArchiveBehavior";
@@ -69,9 +70,12 @@ import { DesktopSessionManager } from "@/node/services/desktop/DesktopSessionMan
 import { DesktopTokenManager } from "@/node/services/desktop/DesktopTokenManager";
 import { detectBundledExtensionRoot } from "@/node/extensions/bundledExtensionRootResolver";
 import type { ExtensionRootDescriptor } from "@/node/extensions/extensionDiscoveryService";
+import { ExtensionRootWatcher } from "@/node/extensions/extensionRootWatcher";
 import { ExtensionRegistry } from "@/node/extensions/extensionRegistryService";
+import { SnapshotCacheService } from "@/node/extensions/snapshotCacheService";
 import { GlobalExtensionStateService } from "@/node/extensions/globalExtensionStateService";
 import { ProjectExtensionStateService } from "@/node/extensions/projectExtensionStateService";
+import { VERSION } from "@/version";
 import type { ORPCContext } from "@/node/orpc/context";
 import type { ExternalSecretResolver } from "@/common/types/secrets";
 
@@ -129,6 +133,7 @@ export class ServiceContainer {
   public readonly desktopSessionManager: DesktopSessionManager;
   public readonly desktopTokenManager: DesktopTokenManager;
   public readonly desktopBridgeServer: DesktopBridgeServer;
+  private readonly extensionRootWatcher: ExtensionRootWatcher;
   public readonly extensionRegistry: ExtensionRegistry;
   public readonly sshPromptService = new SshPromptService();
   private readonly ptyService: PTYService;
@@ -295,13 +300,6 @@ export class ServiceContainer {
 
     this.serverAuthService = new ServerAuthService(config);
 
-    // Bundled root only in v1: user-global + project-local roots land in
-    // future stories. The resolver returns an absolute path that is valid in
-    // both dev and packaged Electron modes. In dev we prefer the assembled
-    // tree at <repo>/build/extensions (produced by `make bundled-extensions-
-    // assemble`) because Discovery expects a node-resolvable root with a
-    // top-level package.json + node_modules; falling back to the dev path
-    // otherwise so tests with custom layouts still work.
     const resolvedBundledRoot = (() => {
       try {
         const resolved = detectBundledExtensionRoot();
@@ -314,14 +312,61 @@ export class ServiceContainer {
         return null;
       }
     })();
-    const productionRoots: readonly ExtensionRootDescriptor[] = resolvedBundledRoot
-      ? [{ rootId: "bundled", kind: "bundled", path: resolvedBundledRoot.path }]
-      : [];
+
+    const globalExtensionState = new GlobalExtensionStateService(config);
+    const projectExtensionState = new ProjectExtensionStateService();
+    const getExtensionRoots = async (): Promise<readonly ExtensionRootDescriptor[]> => {
+      const roots: ExtensionRootDescriptor[] = [];
+      if (resolvedBundledRoot) {
+        roots.push({ rootId: "bundled", kind: "bundled", path: resolvedBundledRoot.path });
+      }
+      roots.push({
+        rootId: "user-global",
+        kind: "user-global",
+        path: path.join(config.rootDir, "extensions"),
+      });
+
+      const cfg = config.loadConfigOrDefault();
+      for (const [projectPath, projectConfig] of cfg.projects) {
+        const rootPath = path.join(projectPath, ".mux", "extensions");
+        try {
+          const stat = await fs.stat(rootPath);
+          if (!stat.isDirectory()) continue;
+        } catch {
+          continue;
+        }
+        const projectState = await projectExtensionState.load(projectPath);
+        roots.push({
+          rootId: `project-local:${projectPath}`,
+          kind: "project-local",
+          path: rootPath,
+          trusted: projectConfig.trusted === true && projectState.state.rootTrusted,
+        });
+      }
+      return roots;
+    };
+
+    const snapshotCache = new SnapshotCacheService({
+      cacheFilePath: path.join(config.rootDir, "extension-snapshot.cache.json"),
+      appVersion: VERSION.git_describe,
+    });
 
     this.extensionRegistry = new ExtensionRegistry({
-      roots: () => productionRoots,
-      globalState: new GlobalExtensionStateService(config),
-      projectState: new ProjectExtensionStateService(),
+      roots: getExtensionRoots,
+      globalState: globalExtensionState,
+      projectState: projectExtensionState,
+      snapshotCache,
+      stateFilePaths: async () => {
+        const roots = await getExtensionRoots();
+        return [
+          path.join(config.rootDir, "config.json"),
+          ...roots
+            .filter((root) => root.kind === "project-local")
+            .map((root) =>
+              projectExtensionState.filePathFor(root.rootId.slice("project-local:".length))
+            ),
+        ];
+      },
       // EXTENSION_PLATFORM kill switch: disabled when either the local
       // experiment is off OR the active Governor policy says so. Registry
       // mutators stay live (the IPC surface is already gated by the Settings
@@ -329,6 +374,24 @@ export class ServiceContainer {
       isEnabled: () =>
         this.experimentsService.isExperimentEnabled(EXPERIMENT_IDS.EXTENSION_PLATFORM) &&
         this.policyService.isExtensionPlatformAllowed(),
+    });
+    this.extensionRootWatcher = new ExtensionRootWatcher({
+      onChange: () => {
+        void this.extensionRegistry.reload().catch((error: unknown) => {
+          log.warn("Extension root watcher reload failed", { error });
+        });
+      },
+    });
+    const refreshExtensionRootWatcher = async () => {
+      this.extensionRootWatcher.setRoots(await getExtensionRoots());
+    };
+    this.extensionRegistry.onChanged(() => {
+      void refreshExtensionRootWatcher().catch((error: unknown) => {
+        log.warn("Extension root watcher refresh failed", { error });
+      });
+    });
+    void refreshExtensionRootWatcher().catch((error: unknown) => {
+      log.warn("Extension root watcher initial refresh failed", { error });
     });
 
     // Wire the live registry into AgentSession's slash-skill dispatch and
@@ -467,6 +530,10 @@ export class ServiceContainer {
 
     await recordStep("experimentsService.initialize", () => this.experimentsService.initialize());
 
+    await recordStep("extensionRegistry.loadFromCache", () =>
+      this.extensionRegistry.loadFromCache()
+    );
+
     // Trigger an initial Extension discovery so the Settings UI renders the
     // bundled root + demo extension on first paint instead of hanging on
     // "Loading…". Run in the background; failures surface as root-level
@@ -571,6 +638,7 @@ export class ServiceContainer {
     await this.browserBridgeServer.stop();
     this.browserSessionStateHub.dispose();
     this.browserBridgeTokenManager.dispose();
+    this.extensionRootWatcher.close();
     await this.analyticsService.dispose();
     await this.telemetryService.shutdown();
   }
@@ -595,6 +663,7 @@ export class ServiceContainer {
     await this.browserBridgeServer.stop();
     this.browserSessionStateHub.dispose();
     this.browserBridgeTokenManager.dispose();
+    this.extensionRootWatcher.close();
     await this.analyticsService.dispose();
     this.policyService.dispose();
     this.mcpServerManager.dispose();

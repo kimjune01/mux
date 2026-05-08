@@ -7,6 +7,7 @@ import * as path from "node:path";
 import type { AIService } from "@/node/services/aiService";
 import type { InitStateManager } from "@/node/services/initStateManager";
 import type { BackgroundProcessManager } from "@/node/services/backgroundProcessManager";
+import type { ExtensionSkillSource } from "@/common/extensions/extensionSkillSource";
 import type { Config } from "@/node/config";
 
 import type { FrontendWorkspaceMetadata } from "@/common/types/workspace";
@@ -55,12 +56,7 @@ describe("AgentSession.sendMessage (agent skill snapshots)", () => {
   async function createSessionHarness(args: {
     workspacePath: string;
     workspaceId?: string;
-    getExtensionSkillSources?: () => ReadonlyArray<{
-      name: string;
-      description: string;
-      advertise: boolean;
-      bodyAbsolutePath: string;
-    }>;
+    getExtensionSkillSources?: () => readonly ExtensionSkillSource[];
   }) {
     const workspaceId = args.workspaceId ?? "ws-test";
     const config = {
@@ -727,9 +723,11 @@ describe("AgentSession.sendMessage (agent skill snapshots)", () => {
       getExtensionSkillSources: () => [
         {
           name: "mux-extensions",
+          displayName: "Mux Extensions",
           description: "Test extension skill",
           advertise: true,
           bodyAbsolutePath: bodyPath,
+          extensionId: "mux.platformdemo",
         },
       ],
     });

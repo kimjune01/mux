@@ -19,6 +19,7 @@ import type {
   AgentSkillScope,
   SkillName,
 } from "@/common/types/agentSkill";
+import type { ExtensionSkillSource } from "@/common/extensions/extensionSkillSource";
 import { log } from "@/node/services/log";
 import { validateFileSize } from "@/node/services/tools/fileCommon";
 import { ensureRuntimePathWithinWorkspace } from "@/node/services/tools/runtimeSkillPathUtils";
@@ -282,16 +283,6 @@ async function readSkillDescriptorFromDir(
     });
     return null;
   }
-}
-
-// Skill sources supplied by ExtensionRegistry. User-authored project/global
-// skills keep precedence over same-name extension skills; body files are read
-// from the host filesystem at request time.
-export interface ExtensionSkillSource {
-  name: string;
-  description: string;
-  advertise: boolean;
-  bodyAbsolutePath: string;
 }
 
 export async function discoverAgentSkills(
@@ -699,27 +690,33 @@ export async function readAgentSkill(
   // node:fs and bypass the workspace runtime's containment rules.
   const extensionSkill = (options?.extensionSkills ?? []).find((s) => s.name === name);
   if (extensionSkill) {
-    const content = await fs.readFile(extensionSkill.bodyAbsolutePath, "utf8");
-    const parsed = parseSkillMarkdown({
-      content,
-      byteSize: Buffer.byteLength(content, "utf8"),
-      directoryName: name,
-    });
-    const pkg: AgentSkillPackage = {
-      scope: "extension",
-      directoryName: name,
-      frontmatter: parsed.frontmatter,
-      body: parsed.body,
-    };
-    const validated = AgentSkillPackageSchema.safeParse(pkg);
-    if (!validated.success) {
-      throw new Error(`Invalid extension skill package for '${name}': ${validated.error.message}`);
+    try {
+      const content = await fs.readFile(extensionSkill.bodyAbsolutePath, "utf8");
+      const parsed = parseSkillMarkdown({
+        content,
+        byteSize: Buffer.byteLength(content, "utf8"),
+        directoryName: name,
+      });
+      const pkg: AgentSkillPackage = {
+        scope: "extension",
+        directoryName: name,
+        frontmatter: parsed.frontmatter,
+        body: parsed.body,
+      };
+      const validated = AgentSkillPackageSchema.safeParse(pkg);
+      if (!validated.success) {
+        throw new Error(
+          `Invalid extension skill package for '${name}': ${validated.error.message}`
+        );
+      }
+      return {
+        package: validated.data,
+        skillDir: `<extension:${name}>`,
+        sourceRuntime: null,
+      };
+    } catch (error) {
+      log.warn(`Skipping unavailable extension skill '${name}': ${getErrorMessage(error)}`);
     }
-    return {
-      package: validated.data,
-      skillDir: `<extension:${name}>`,
-      sourceRuntime: null,
-    };
   }
 
   // Check built-in skills as fallback

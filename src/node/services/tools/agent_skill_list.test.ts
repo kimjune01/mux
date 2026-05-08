@@ -464,15 +464,19 @@ describe("agent_skill_list", () => {
           extensionSkills: [
             {
               name: "mux-extensions",
+              displayName: "Mux Extensions",
               description: "Demo extension skill",
               advertise: true,
               bodyAbsolutePath: path.join(extPkg.path, "SKILL.md"),
+              extensionId: "mux.platformdemo",
             },
             {
               name: "secret-extension-skill",
+              displayName: "Secret Extension Skill",
               description: "Hidden by default",
               advertise: false,
               bodyAbsolutePath: path.join(extPkg.path, "secret.md"),
+              extensionId: "publisher.hidden",
             },
           ],
         })

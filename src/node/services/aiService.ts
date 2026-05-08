@@ -11,6 +11,7 @@ import { Ok, Err } from "@/common/types/result";
 import type { WorkspaceMetadata } from "@/common/types/workspace";
 import type { SendMessageOptions, ProvidersConfigMap } from "@/common/orpc/types";
 
+import type { ExtensionSkillSource } from "@/common/extensions/extensionSkillSource";
 import type { DebugLlmRequestSnapshot } from "@/common/types/debugLlmRequest";
 import { ADVISOR_DEFAULT_MAX_USES_PER_TURN } from "@/common/constants/advisor";
 import { EXPERIMENT_IDS } from "@/common/constants/experiments";
@@ -271,16 +272,6 @@ function derivePromptCacheScope(metadata: WorkspaceMetadata): string {
   return `${metadata.projectName}-${uniqueSuffix([metadata.projectPath])}`;
 }
 
-// Shape of an Extension-contributed skill source as the tool layer needs it.
-// Mirrors `ExtensionSkillSource` in agentSkillsService.ts but kept structural
-// here so aiService doesn't pull in node:fs from common-side files.
-interface ExtensionSkillSourceShape {
-  name: string;
-  description: string;
-  advertise: boolean;
-  bodyAbsolutePath: string;
-}
-
 export class AIService extends EventEmitter {
   private readonly streamManager: StreamManager;
   private readonly historyService: HistoryService;
@@ -392,10 +383,10 @@ export class AIService extends EventEmitter {
   // tool layer (agent_skill_read / agent_skill_read_file). Set after
   // construction by ServiceContainer; re-evaluated per stream so kill-switch
   // flips and reload events take effect immediately.
-  private getExtensionSkillSources?: () => readonly ExtensionSkillSourceShape[];
+  private getExtensionSkillSources?: () => readonly ExtensionSkillSource[];
 
   setExtensionSkillSourcesProvider(
-    provider: (() => readonly ExtensionSkillSourceShape[]) | undefined
+    provider: (() => readonly ExtensionSkillSource[]) | undefined
   ): void {
     this.getExtensionSkillSources = provider;
   }
