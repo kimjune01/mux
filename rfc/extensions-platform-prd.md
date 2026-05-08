@@ -3,13 +3,13 @@
 > **Status:** Proposed
 > **Companion docs:**
 >
-> - Domain glossary: `CONTEXT.md`
+> - Domain glossary: `rfc/extensions-platform-context.md`
 > - ADR-0001: `docs/adr/0001-permissions-are-requests-not-grants.md`
 > - ADR-0002: `docs/adr/0002-stable-v1-excludes-code-execution-surfaces.md`
 > - ADR-0003: `docs/adr/0003-extension-identity-vs-distribution-identity.md`
 > - ADR-0004: `docs/adr/0004-v1-is-an-additive-platform-with-a-demo-extension-and-experiment-kill-switch.md`
 >
-> Terminology in **bold** is defined in `CONTEXT.md` and is the canonical name to use in code, comments, UI, docs, and reviews.
+> Terminology in **bold** is defined in `rfc/extensions-platform-context.md` and is the canonical name to use in code, comments, UI, docs, and reviews.
 
 ---
 
@@ -89,7 +89,7 @@ A v1 release is acceptable for ship when all of the following are true. Each cri
 
 ## User Stories
 
-The user stories are organized by actor. Each story corresponds to one or more decisions captured in `CONTEXT.md`; see "Implementation Decisions" for the design that satisfies them.
+The user stories are organized by actor. Each story corresponds to one or more decisions captured in `rfc/extensions-platform-context.md`; see "Implementation Decisions" for the design that satisfies them.
 
 ### As an existing Mux user (no third-party Extensions installed)
 
@@ -604,7 +604,7 @@ The following are explicitly NOT part of v1. Each requires its own design pass.
 
 This PRD is the synthesis of an extensive design session captured in:
 
-- **`CONTEXT.md`** — the canonical glossary and the full list of resolved ambiguities. Use these terms throughout code, comments, UI strings, docs, and reviews.
+- **`rfc/extensions-platform-context.md`** — the canonical glossary and the full list of resolved ambiguities. Use these terms throughout code, comments, UI strings, docs, and reviews.
 - **ADR-0001** — Manifest permissions are requests, not grants.
 - **ADR-0002** — Stable v1 manifest excludes extension code execution surfaces.
 - **ADR-0003** — Extension Identity is `mux.id`, distinct from Distribution Identity.
@@ -644,4 +644,4 @@ These are deliberately deferred and tracked separately:
 
 ### Naming discipline
 
-The terminology defined in `CONTEXT.md` is normative. Reviewers should reject PRs that introduce synonyms (e.g., "plugin", "addon") for already-defined terms, or that conflate **Extension** with **File Customization** or **Trusted Extension Root** with **Enabled Extension**.
+The terminology defined in `rfc/extensions-platform-context.md` is normative. Reviewers should reject PRs that introduce synonyms (e.g., "plugin", "addon") for already-defined terms, or that conflate **Extension** with **File Customization** or **Trusted Extension Root** with **Enabled Extension**.
