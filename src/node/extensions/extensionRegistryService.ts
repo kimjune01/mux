@@ -336,6 +336,10 @@ export class ExtensionRegistry {
 
   async setEnabled(scope: ExtensionScope, extensionId: string, enabled: boolean): Promise<void> {
     return this.enqueue(async () => {
+      if (scope.kind === "global" && scope.rootKind === "bundled") {
+        await this.runReload();
+        return;
+      }
       if (scope.kind === "global") {
         await this.options.globalState.setEnabled(extensionId, enabled);
       } else {

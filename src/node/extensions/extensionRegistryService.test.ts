@@ -312,6 +312,38 @@ describe("ExtensionRegistry — bundled policy auto-grant", () => {
     expect(perms?.pendingNew).toEqual([]);
   });
 
+  test("setEnabled ignores bundled roots instead of writing user-global state", async () => {
+    const extensionId = "author.skill";
+    const env = await createTestExtensionRegistry({
+      roots: () => [{ rootId: "bundled", kind: "bundled", path: "/fake/bundled" }],
+      discoverFn: stubDiscoverFn(({ roots }) => [
+        makeRoot(roots[0], [
+          makeExtension({
+            extensionId,
+            rootId: roots[0].rootId,
+            rootKind: roots[0].kind,
+            packageName: "@coder/bundled-skill",
+            contributions: [{ type: "skills", id: "demo" }],
+          }),
+        ]),
+      ]),
+      now: () => FROZEN_NOW,
+    });
+    try {
+      await env.registry.reload();
+      await env.registry.setEnabled(
+        { kind: "global", rootId: "bundled", rootKind: "bundled" },
+        extensionId,
+        false
+      );
+
+      expect(env.globalState.load().state.extensions[extensionId]).toBeUndefined();
+      expect(env.registry.getSnapshot()?.roots[0].extensions[0].enabled).toBe(true);
+    } finally {
+      await env.cleanup();
+    }
+  });
+
   test("bundled extensions ignore user-global state records with the same identity", async () => {
     const extensionId = "author.skill";
     const bundledRoot: ExtensionRootDescriptor = {

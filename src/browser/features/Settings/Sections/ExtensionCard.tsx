@@ -652,7 +652,9 @@ export const ExtensionCard: React.FC<ExtensionCardProps> = ({
               Reload
             </Button>
 
-            {extension.enabled ? (
+            {policyGranted ? (
+              <span className="text-muted text-xs">Policy-enabled</span>
+            ) : extension.enabled ? (
               <Button
                 variant="outline"
                 size="sm"

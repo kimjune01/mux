@@ -342,6 +342,8 @@ describe("ExtensionCard", () => {
       makePermissions({ driftStatus: null })
     );
     fireEvent.click(view.getByText("Demo Extension").closest("button")!);
+    expect(view.getByText("Policy-enabled")).toBeTruthy();
+    expect(view.queryByLabelText("Disable extension")).toBeNull();
     expect(view.getByText("Policy-granted")).toBeTruthy();
     expect(view.queryByLabelText("Revoke grant")).toBeNull();
   });
