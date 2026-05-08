@@ -743,7 +743,7 @@ export const ExtensionCard: React.FC<ExtensionCardProps> = ({
 
 export interface StaleRecordCardProps {
   record: StaleRecord;
-  onForget: (rootId: string, extensionId: string) => void;
+  onForget: (rootId: string, extensionId: string) => void | Promise<void>;
   onKeep?: () => void;
 }
 
@@ -777,12 +777,14 @@ export const StaleRecordCard: React.FC<StaleRecordCardProps> = ({ record, onForg
           size="sm"
           disabled={busy}
           onClick={() => {
-            setBusy(true);
-            try {
-              onForget(record.rootId, record.extensionId);
-            } finally {
-              setBusy(false);
-            }
+            void (async () => {
+              setBusy(true);
+              try {
+                await onForget(record.rootId, record.extensionId);
+              } finally {
+                setBusy(false);
+              }
+            })();
           }}
           aria-label="Forget stale record"
         >

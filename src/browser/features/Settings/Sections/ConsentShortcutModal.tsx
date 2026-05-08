@@ -111,7 +111,7 @@ export const ConsentShortcutModal: React.FC<ConsentShortcutModalProps> = ({
 
         <div className="space-y-4 px-4 py-4">
           <p className="text-foreground text-xs">
-            Confirming will apply the following changes in one transaction:
+            Confirming will apply the following changes in sequence:
           </p>
 
           <ul className="space-y-1.5 text-xs">
