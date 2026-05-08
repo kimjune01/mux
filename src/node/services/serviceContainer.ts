@@ -134,6 +134,7 @@ export class ServiceContainer {
   public readonly desktopSessionManager: DesktopSessionManager;
   public readonly desktopTokenManager: DesktopTokenManager;
   public readonly desktopBridgeServer: DesktopBridgeServer;
+  private readonly unsubscribeExtensionExperimentChanged: () => void;
   private readonly unsubscribeExtensionPolicyChanged: () => void;
   private readonly extensionRootWatcher: ExtensionRootWatcher;
   public readonly extensionRegistry: ExtensionRegistry;
@@ -343,6 +344,15 @@ export class ServiceContainer {
         log.warn("Extension registry policy reload failed", { error });
       });
     });
+    // Settings/remote assignments can flip the local experiment kill switch at runtime too.
+    this.unsubscribeExtensionExperimentChanged = this.experimentsService.onExperimentChanged(
+      (experimentId) => {
+        if (experimentId !== EXPERIMENT_IDS.EXTENSION_PLATFORM) return;
+        void this.extensionRegistry.reload().catch((error: unknown) => {
+          log.warn("Extension registry experiment reload failed", { error });
+        });
+      }
+    );
     this.extensionRootWatcher = new ExtensionRootWatcher({
       onChange: () => {
         void this.extensionRegistry.reload().catch((error: unknown) => {
@@ -607,6 +617,7 @@ export class ServiceContainer {
     await this.browserBridgeServer.stop();
     this.browserSessionStateHub.dispose();
     this.browserBridgeTokenManager.dispose();
+    this.unsubscribeExtensionExperimentChanged();
     this.unsubscribeExtensionPolicyChanged();
     this.extensionRootWatcher.close();
     await this.analyticsService.dispose();
@@ -633,6 +644,7 @@ export class ServiceContainer {
     await this.browserBridgeServer.stop();
     this.browserSessionStateHub.dispose();
     this.browserBridgeTokenManager.dispose();
+    this.unsubscribeExtensionExperimentChanged();
     this.unsubscribeExtensionPolicyChanged();
     this.extensionRootWatcher.close();
     await this.analyticsService.dispose();

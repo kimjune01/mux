@@ -2,8 +2,10 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
+import { EXPERIMENT_IDS } from "@/common/constants/experiments";
 import { MULTI_PROJECT_CONFIG_KEY } from "@/common/constants/multiProject";
 import { Config } from "@/node/config";
+import { ExperimentsService } from "./experimentsService";
 import { PolicyService } from "./policyService";
 import { ServiceContainer } from "./serviceContainer";
 
@@ -102,6 +104,37 @@ describe("ServiceContainer", () => {
       expect(unsubscribe).toHaveBeenCalled();
     } finally {
       onPolicyChangedSpy.mockRestore();
+    }
+  });
+
+  it("reloads the extension registry when the extension experiment changes", async () => {
+    let experimentChanged: Parameters<ExperimentsService["onExperimentChanged"]>[0] | undefined;
+    const unsubscribe = mock(() => undefined);
+    const onExperimentChangedSpy = spyOn(
+      ExperimentsService.prototype,
+      "onExperimentChanged"
+    ).mockImplementation((callback) => {
+      experimentChanged = callback;
+      return unsubscribe;
+    });
+
+    try {
+      services = new ServiceContainer(config);
+      const reloadSpy = spyOn(services.extensionRegistry, "reload").mockImplementation(() =>
+        Promise.resolve(undefined)
+      );
+
+      experimentChanged?.(EXPERIMENT_IDS.PROGRAMMATIC_TOOL_CALLING);
+      expect(reloadSpy).not.toHaveBeenCalled();
+
+      experimentChanged?.(EXPERIMENT_IDS.EXTENSION_PLATFORM);
+      expect(reloadSpy).toHaveBeenCalledTimes(1);
+
+      await services.dispose();
+      services = undefined;
+      expect(unsubscribe).toHaveBeenCalled();
+    } finally {
+      onExperimentChangedSpy.mockRestore();
     }
   });
 
