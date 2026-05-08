@@ -383,10 +383,10 @@ export class AIService extends EventEmitter {
   // tool layer (agent_skill_read / agent_skill_read_file). Set after
   // construction by ServiceContainer; re-evaluated per stream so kill-switch
   // flips and reload events take effect immediately.
-  private getExtensionSkillSources?: () => readonly ExtensionSkillSource[];
+  private getExtensionSkillSources?: (projectPath: string) => readonly ExtensionSkillSource[];
 
   setExtensionSkillSourcesProvider(
-    provider: (() => readonly ExtensionSkillSource[]) | undefined
+    provider: ((projectPath: string) => readonly ExtensionSkillSource[]) | undefined
   ): void {
     this.getExtensionSkillSources = provider;
   }
@@ -1595,7 +1595,7 @@ export class AIService extends EventEmitter {
           // agent_skill_read tool needs the same extension-skill list so
           // /skill-name and tool-call resolution stay in sync.
           extensionSkills: this.getExtensionSkillSources
-            ? Array.from(this.getExtensionSkillSources())
+            ? Array.from(this.getExtensionSkillSources(metadata.projectPath))
             : undefined,
           // Trust gating: only run hooks/scripts when the full shared workspace runtime is trusted.
           trusted: sharedExecutionTrusted,

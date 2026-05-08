@@ -305,7 +305,7 @@ interface AgentSessionOptions {
    * dispatch can read extension-provided SKILL.md bodies. Re-evaluated on every
    * lookup so kill-switch flips and reload events take effect immediately.
    */
-  getExtensionSkillSources?: () => readonly ExtensionSkillSource[];
+  getExtensionSkillSources?: (projectPath: string) => readonly ExtensionSkillSource[];
 }
 
 enum TurnPhase {
@@ -327,7 +327,9 @@ export class AgentSession {
   private readonly keepBackgroundProcesses: boolean;
   private readonly onCompactionComplete?: () => void;
   private readonly onPostCompactionStateChange?: () => void;
-  private readonly getExtensionSkillSources?: () => readonly ExtensionSkillSource[];
+  private readonly getExtensionSkillSources?: (
+    projectPath: string
+  ) => readonly ExtensionSkillSource[];
   private readonly emitter = new EventEmitter();
   private readonly aiListeners: Array<{ event: string; handler: (...args: unknown[]) => void }> =
     [];
@@ -5270,7 +5272,7 @@ export class AgentSession {
         // not just project + global + built-in. The list is re-evaluated on
         // every call so kill-switch flips and reloads take effect immediately.
         resolved = await readAgentSkill(runtime, skillDiscoveryPath, parsedName.data, {
-          extensionSkills: this.getExtensionSkillSources?.(),
+          extensionSkills: this.getExtensionSkillSources?.(metadata.projectPath),
         });
       } catch (error) {
         if (ref.source === "slash") {

@@ -359,7 +359,8 @@ export class ServiceContainer {
     // the model's tool layer (agent_skill_read / agent_skill_read_file).
     // Re-evaluated per call so kill-switch flips and reload events take
     // effect immediately without rebuilding sessions.
-    const getExtensionSkillSources = () => this.extensionRegistry.getSkillSources();
+    const getExtensionSkillSources = (projectPath: string) =>
+      this.extensionRegistry.getSkillSources(projectPath);
     this.workspaceService.setExtensionSkillSourcesProvider(getExtensionSkillSources);
     this.aiService.setExtensionSkillSourcesProvider(getExtensionSkillSources);
 

@@ -1259,7 +1259,7 @@ export class WorkspaceService extends EventEmitter {
   // AgentSession. Set after construction by ServiceContainer to avoid the
   // WorkspaceService → ExtensionRegistry → AIService → WorkspaceService
   // cycle that direct injection would create.
-  private getExtensionSkillSources?: () => readonly ExtensionSkillSource[];
+  private getExtensionSkillSources?: (projectPath: string) => readonly ExtensionSkillSource[];
   private workspaceLifecycleHooks?: WorkspaceLifecycleHooks;
   private worktreeArchiveSnapshotService?: WorktreeArchiveSnapshotLifecycleService;
   private taskService?: TaskService;
@@ -1826,7 +1826,7 @@ export class WorkspaceService extends EventEmitter {
   }
 
   setExtensionSkillSourcesProvider(
-    provider: (() => readonly ExtensionSkillSource[]) | undefined
+    provider: ((projectPath: string) => readonly ExtensionSkillSource[]) | undefined
   ): void {
     this.getExtensionSkillSources = provider;
   }

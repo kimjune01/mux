@@ -56,7 +56,7 @@ describe("AgentSession.sendMessage (agent skill snapshots)", () => {
   async function createSessionHarness(args: {
     workspacePath: string;
     workspaceId?: string;
-    getExtensionSkillSources?: () => readonly ExtensionSkillSource[];
+    getExtensionSkillSources?: (projectPath: string) => readonly ExtensionSkillSource[];
   }) {
     const workspaceId = args.workspaceId ?? "ws-test";
     const config = {
