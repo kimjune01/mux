@@ -65,6 +65,25 @@ describe("validateManifest envelope", () => {
     expect(widgetDiag?.message).toContain("widgets");
   });
 
+  test("rejects known contributes keys when the value is not an array", () => {
+    const result = validateManifest(
+      input({
+        rawMux: {
+          manifestVersion: 1,
+          id: "publisher.foo",
+          contributes: { skills: { id: "demo", body: "SKILL.md" } },
+        },
+      })
+    );
+
+    expect(result.ok).toBe(false);
+    const diagnostic = result.diagnostics.find(
+      (d) => d.code === "manifest.contributes.invalid_list"
+    );
+    expect(diagnostic).toMatchObject({ severity: "error", extensionId: "publisher.foo" });
+    expect(diagnostic?.message).toContain("contributes.skills");
+  });
+
   test("emits info diagnostic for unknown optional manifest fields including icon", () => {
     const result = validateManifest(
       input({

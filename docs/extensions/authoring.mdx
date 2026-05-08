@@ -124,14 +124,18 @@ Then run **Reload Extensions** from the command palette. The new
 Extension appears in **Settings → Extensions** under the matching
 root.
 
-### 5. Approve the Consent Shortcut
+### 5. Trust, then approve
 
-For project-local Extensions, click **Quick Setup** on the new card to
-apply trust + enable + grant in one transaction. **Review
+Project-local roots are existence-checked before trust, but Mux does
+not read their `package.json` or show Extension cards until the root is
+trusted. For project-local installs, first click **Trust this root** in
+**Settings → Extensions**. After the root reloads, the Extension cards
+appear and **Quick setup** applies enable + grant. **Review
 individually** falls through to the granular ladder if you want to
-step through each decision separately. Bundled and user-global
-Extensions skip the trust step (those roots are always trusted) but
-still go through enable + grant.
+step through each decision separately.
+
+Bundled and user-global Extensions skip the trust step (those roots are
+always trusted) but still go through enable + grant.
 
 ## Manifest reference
 

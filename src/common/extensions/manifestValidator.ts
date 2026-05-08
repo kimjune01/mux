@@ -221,7 +221,20 @@ export function validateManifest(input: ValidateManifestInput): ManifestValidati
       });
     }
   }
-  if (hasUnknownContributesKey) {
+  let hasInvalidContributesList = false;
+  for (const { key } of CONTRIBUTION_TYPES) {
+    const value = contributes[key];
+    if (value === undefined || Array.isArray(value)) continue;
+    hasInvalidContributesList = true;
+    diagnostics.push({
+      code: "manifest.contributes.invalid_list",
+      severity: "error",
+      message: `contributes.${key} must be an array of contribution descriptors.`,
+      extensionId: rawId,
+      occurredAt,
+    });
+  }
+  if (hasUnknownContributesKey || hasInvalidContributesList) {
     return { ok: false, diagnostics };
   }
 
