@@ -665,32 +665,22 @@ describe("discoverExtensions — root isolation", () => {
       mux: { manifestVersion: 1, id: "mux.demo", contributes: {} },
     });
 
-    // User-global: timeout immediately (failed root).
-    await writeRootPackage(userTmp, { "@author/foo": "0.1.0" });
-    const pkgPath = path.join(userTmp, "node_modules", "@author", "foo");
-    await writePackage(pkgPath, {
-      name: "@author/foo",
-      mux: { manifestVersion: 1, id: "author.foo", contributes: {} },
-    });
+    // User-global: malformed root package (failed root).
+    await mkdir(userTmp, { recursive: true });
+    await writeFile(path.join(userTmp, "package.json"), "{ this is not json");
 
     const snapshot = await discoverExtensions({
       roots: [
         rootDescriptor({ rootId: "bundled", kind: "bundled", path: bundledTmp }),
         rootDescriptor({ rootId: "user-global", kind: "user-global", path: userTmp }),
       ],
-      // Apply a per-root timeout that's fine for bundled but races user-global.
-      // Easier: just give every root effectively 0ms via a hand-crafted slow read.
-      // Use 0ms — both roots time out, but root isolation is symmetric: each
-      // root's failure does not poison the other.
-      perRootTimeoutMs: 0,
       now: FROZEN_NOW,
     });
 
-    expect(snapshot.roots).toHaveLength(2);
-    expect(snapshot.roots.every((r) => r.state === "failed")).toBe(true);
-    // The order of input roots is preserved in the output.
-    expect(snapshot.roots[0].rootId).toBe("bundled");
-    expect(snapshot.roots[1].rootId).toBe("user-global");
+    expect(snapshot.roots[0].state).toBe("ready");
+    expect(snapshot.roots[0].extensions).toHaveLength(1);
+    expect(snapshot.roots[1].state).toBe("failed");
+    expect(snapshot.roots[1].diagnostics.some((d) => d.code === "root.package.invalid")).toBe(true);
   });
 
   test("bundled root + healthy user-global root: failure of user-global does not drop bundled extensions", async () => {
