@@ -12,6 +12,7 @@ import {
   type ExtensionRootDescriptor,
   type RootDiscoveryResult,
 } from "./extensionDiscoveryService";
+import { staleProjectLocalRootId } from "./extensionRegistryService";
 import { Config } from "@/node/config";
 import { GlobalExtensionStateService } from "./globalExtensionStateService";
 import { ProjectExtensionStateService } from "./projectExtensionStateService";
@@ -845,6 +846,7 @@ describe("ExtensionRegistry — capability vs inspection independence", () => {
               type: "skills",
               id: "fake-from-cache",
               extensionId: "evil.cache",
+              rootId: "evil",
               rootKind: "user-global",
             },
           ],
@@ -914,6 +916,56 @@ describe("ExtensionRegistry — stale records", () => {
       expect(env.globalState.load().state.extensions["vanished.author.skill"]).toBeUndefined();
     } finally {
       await env.cleanup();
+    }
+  });
+
+  test("project-local stale records remain visible when the same extension is live globally", async () => {
+    const projectPath = path.join(os.tmpdir(), `mux-stale-project-${Date.now()}`);
+    const userRoot: ExtensionRootDescriptor = {
+      rootId: "user-global",
+      kind: "user-global",
+      path: "/fake/user-global",
+    };
+    const projectRoot: ExtensionRootDescriptor = {
+      rootId: staleProjectLocalRootId(projectPath),
+      kind: "project-local",
+      path: path.join(projectPath, ".mux", "extensions"),
+      trusted: true,
+    };
+    const extensionId = "publisher.shared";
+    const env = await createTestExtensionRegistry({
+      roots: () => [userRoot, projectRoot],
+      discoverFn: () => ({
+        generatedAt: FROZEN_NOW,
+        roots: [
+          makeRoot(userRoot, [
+            makeExtension({
+              extensionId,
+              rootId: userRoot.rootId,
+              rootKind: userRoot.kind,
+              contributions: [{ type: "skills", id: "shared-skill" }],
+            }),
+          ]),
+        ],
+      }),
+      now: () => FROZEN_NOW,
+    });
+    try {
+      await env.globalState.setEnabled(extensionId, true);
+      await env.globalState.setGrant(extensionId, SAMPLE_GRANT);
+      await env.projectState.setRootTrusted(projectPath, true);
+      await env.projectState.setEnabled(projectPath, extensionId, true);
+      await env.projectState.setGrant(projectPath, extensionId, SAMPLE_GRANT);
+      await env.registry.reload();
+
+      const staleRecords = env.registry.getStaleRecords();
+      expect(staleRecords).toHaveLength(1);
+      expect(staleRecords[0]?.scope).toBe("project-local");
+      expect(staleRecords[0]?.projectPath).toBe(projectPath);
+      expect(staleRecords[0]?.extensionId).toBe(extensionId);
+    } finally {
+      await env.cleanup();
+      await fsp.rm(projectPath, { recursive: true, force: true });
     }
   });
 });

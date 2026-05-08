@@ -5070,6 +5070,32 @@ export const router = (authToken?: string) => {
             queue.end();
           }
         }),
+      initializeUserRoot: t
+        .input(schemas.extensions.initializeUserRoot.input)
+        .output(schemas.extensions.initializeUserRoot.output)
+        .handler(async ({ context }) => {
+          const rootPath = path.join(context.config.rootDir, "extensions");
+          await fsPromises.mkdir(rootPath, { recursive: true });
+          const packagePath = path.join(rootPath, "package.json");
+          try {
+            await fsPromises.access(packagePath);
+          } catch {
+            await fsPromises.writeFile(
+              packagePath,
+              JSON.stringify(
+                {
+                  name: "mux-extensions-root",
+                  private: true,
+                  dependencies: {},
+                },
+                null,
+                2
+              ) + "\n",
+              "utf-8"
+            );
+          }
+          await context.extensionRegistry.reloadRoot("user-global");
+        }),
       reload: t
         .input(schemas.extensions.reload.input)
         .output(schemas.extensions.reload.output)

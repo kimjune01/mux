@@ -76,8 +76,17 @@ export interface StaleRecord {
 // used for stale records that have no matching live root.
 export const STALE_GLOBAL_ROOT_ID = "global";
 
+const PROJECT_LOCAL_ROOT_PREFIX = "project-local:";
+
 export function staleProjectLocalRootId(projectPath: string): string {
-  return `project-local:${projectPath}`;
+  return `${PROJECT_LOCAL_ROOT_PREFIX}${projectPath}`;
+}
+
+function projectPathFromProjectLocalRoot(root: ExtensionRootDescriptor): string {
+  if (root.rootId.startsWith(PROJECT_LOCAL_ROOT_PREFIX)) {
+    return root.rootId.slice(PROJECT_LOCAL_ROOT_PREFIX.length);
+  }
+  return root.path.replace(/[/\\]\.mux[/\\]extensions$/u, "");
 }
 
 export interface RegistrySnapshot {
@@ -445,10 +454,11 @@ export class ExtensionRegistry {
     const rootIdToProjectPath = new Map<string, string>();
     for (const root of roots) {
       if (root.kind !== "project-local") continue;
-      rootIdToProjectPath.set(root.rootId, root.path);
-      if (!projectStates.has(root.path)) {
-        const ps = (await this.options.projectState.load(root.path)).state;
-        projectStates.set(root.path, ps);
+      const projectPath = projectPathFromProjectLocalRoot(root);
+      rootIdToProjectPath.set(root.rootId, projectPath);
+      if (!projectStates.has(projectPath)) {
+        const ps = (await this.options.projectState.load(projectPath)).state;
+        projectStates.set(projectPath, ps);
       }
     }
 
@@ -477,11 +487,11 @@ export class ExtensionRegistry {
     const permissions: Record<string, CalculatePermissionsResult> = {};
     const candidates: CandidateExtension[] = [];
     const descriptors: InspectionDescriptor[] = [];
-    const liveExtensionIds = new Set<string>();
+    const liveExtensionKeys = new Set<string>();
 
     for (const root of discovery.roots) {
       for (const ext of root.extensions) {
-        liveExtensionIds.add(ext.extensionId);
+        liveExtensionKeys.add(staleRecordKey(root.rootId, root.kind, ext.extensionId));
         const grant = lookupGrant(ext, root.rootId, preloaded);
         const permResult = computePermissions(ext, grant);
         permissions[ext.extensionId] = permResult;
@@ -556,7 +566,7 @@ export class ExtensionRegistry {
       }
     }
 
-    const staleRecords = computeStaleRecords(preloaded, liveExtensionIds);
+    const staleRecords = computeStaleRecords(preloaded, liveExtensionKeys);
 
     return {
       generatedAt: now,
@@ -653,13 +663,21 @@ function collectUnavailableReasons(
   return reasons;
 }
 
+function staleRecordKey(rootId: string, rootKind: RootKind, extensionId: string): string {
+  const scopeId = rootKind === "project-local" ? rootId : STALE_GLOBAL_ROOT_ID;
+  return `${scopeId}\0${extensionId}`;
+}
+
 function computeStaleRecords(
   preloaded: PreloadedState,
-  liveExtensionIds: ReadonlySet<string>
+  liveExtensionKeys: ReadonlySet<string>
 ): StaleRecord[] {
   const stale: StaleRecord[] = [];
   for (const [extensionId, record] of Object.entries(preloaded.globalState.extensions)) {
-    if (record.grant && !liveExtensionIds.has(extensionId)) {
+    if (
+      record.grant &&
+      !liveExtensionKeys.has(staleRecordKey(STALE_GLOBAL_ROOT_ID, "user-global", extensionId))
+    ) {
       stale.push({
         scope: "global",
         extensionId,
@@ -669,14 +687,18 @@ function computeStaleRecords(
     }
   }
   for (const [projectPath, projectState] of preloaded.projectStates) {
+    const rootId = staleProjectLocalRootId(projectPath);
     for (const [extensionId, record] of Object.entries(projectState.extensions)) {
-      if (record.grant && !liveExtensionIds.has(extensionId)) {
+      if (
+        record.grant &&
+        !liveExtensionKeys.has(staleRecordKey(rootId, "project-local", extensionId))
+      ) {
         stale.push({
           scope: "project-local",
           projectPath,
           extensionId,
           grant: record.grant,
-          rootId: staleProjectLocalRootId(projectPath),
+          rootId,
         });
       }
     }

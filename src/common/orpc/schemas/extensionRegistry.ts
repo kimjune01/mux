@@ -192,6 +192,10 @@ export const extensions = {
     input: z.void(),
     output: eventIterator(z.void()),
   },
+  initializeUserRoot: {
+    input: z.void(),
+    output: z.void(),
+  },
   reload: {
     input: z.object({ rootId: z.string().min(1).nullish() }).strict(),
     output: z.void(),

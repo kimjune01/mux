@@ -1,4 +1,3 @@
-import * as fs from "fs/promises";
 import * as path from "path";
 import { DEFAULT_CODER_ARCHIVE_BEHAVIOR } from "@/common/config/coderArchiveBehavior";
 import { DEFAULT_WORKTREE_ARCHIVE_BEHAVIOR } from "@/common/config/worktreeArchiveBehavior";
@@ -68,8 +67,10 @@ import { ServerAuthService } from "@/node/services/serverAuthService";
 import { DesktopBridgeServer } from "@/node/services/desktop/DesktopBridgeServer";
 import { DesktopSessionManager } from "@/node/services/desktop/DesktopSessionManager";
 import { DesktopTokenManager } from "@/node/services/desktop/DesktopTokenManager";
-import { detectBundledExtensionRoot } from "@/node/extensions/bundledExtensionRootResolver";
-import type { ExtensionRootDescriptor } from "@/node/extensions/extensionDiscoveryService";
+import {
+  createExtensionRootsProvider,
+  projectPathFromProjectLocalRootId,
+} from "@/node/extensions/extensionRoots";
 import { ExtensionRootWatcher } from "@/node/extensions/extensionRootWatcher";
 import { ExtensionRegistry } from "@/node/extensions/extensionRegistryService";
 import { SnapshotCacheService } from "@/node/extensions/snapshotCacheService";
@@ -300,51 +301,12 @@ export class ServiceContainer {
 
     this.serverAuthService = new ServerAuthService(config);
 
-    const resolvedBundledRoot = (() => {
-      try {
-        const resolved = detectBundledExtensionRoot();
-        if (resolved.mode === "dev") {
-          const assembled = path.join(process.cwd(), "build", "extensions");
-          return { ...resolved, path: assembled };
-        }
-        return resolved;
-      } catch {
-        return null;
-      }
-    })();
-
     const globalExtensionState = new GlobalExtensionStateService(config);
     const projectExtensionState = new ProjectExtensionStateService();
-    const getExtensionRoots = async (): Promise<readonly ExtensionRootDescriptor[]> => {
-      const roots: ExtensionRootDescriptor[] = [];
-      if (resolvedBundledRoot) {
-        roots.push({ rootId: "bundled", kind: "bundled", path: resolvedBundledRoot.path });
-      }
-      roots.push({
-        rootId: "user-global",
-        kind: "user-global",
-        path: path.join(config.rootDir, "extensions"),
-      });
-
-      const cfg = config.loadConfigOrDefault();
-      for (const [projectPath, projectConfig] of cfg.projects) {
-        const rootPath = path.join(projectPath, ".mux", "extensions");
-        try {
-          const stat = await fs.stat(rootPath);
-          if (!stat.isDirectory()) continue;
-        } catch {
-          continue;
-        }
-        const projectState = await projectExtensionState.load(projectPath);
-        roots.push({
-          rootId: `project-local:${projectPath}`,
-          kind: "project-local",
-          path: rootPath,
-          trusted: projectConfig.trusted === true && projectState.state.rootTrusted,
-        });
-      }
-      return roots;
-    };
+    const getExtensionRoots = createExtensionRootsProvider({
+      config,
+      projectState: projectExtensionState,
+    });
 
     const snapshotCache = new SnapshotCacheService({
       cacheFilePath: path.join(config.rootDir, "extension-snapshot.cache.json"),
@@ -361,10 +323,9 @@ export class ServiceContainer {
         return [
           path.join(config.rootDir, "config.json"),
           ...roots
-            .filter((root) => root.kind === "project-local")
-            .map((root) =>
-              projectExtensionState.filePathFor(root.rootId.slice("project-local:".length))
-            ),
+            .map((root) => projectPathFromProjectLocalRootId(root.rootId))
+            .filter((projectPath): projectPath is string => projectPath !== null)
+            .map((projectPath) => projectExtensionState.filePathFor(projectPath)),
         ];
       },
       // EXTENSION_PLATFORM kill switch: disabled when either the local

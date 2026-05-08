@@ -96,6 +96,19 @@ function findRoot(snapshot: RegistrySnapshot | null, kind: RootKind): RootDiscov
   return snapshot.roots.find((r) => r.kind === kind) ?? null;
 }
 
+function getRootSections(
+  snapshot: RegistrySnapshot | null
+): Array<{ key: string; kind: RootKind; root: RootDiscoveryResult | null }> {
+  const roots = snapshot?.roots ?? [];
+  return [
+    { key: "bundled", kind: "bundled" as const, root: findRoot(snapshot, "bundled") },
+    { key: "user-global", kind: "user-global" as const, root: findRoot(snapshot, "user-global") },
+    ...roots
+      .filter((root) => root.kind === "project-local")
+      .map((root) => ({ key: root.rootId, kind: "project-local" as const, root })),
+  ];
+}
+
 function hasPendingPermissionDrift(snapshot: RegistrySnapshot | null): boolean {
   if (!snapshot) return false;
   for (const result of Object.values(snapshot.permissions)) {
@@ -518,11 +531,8 @@ export const ExtensionsSection: React.FC = () => {
     if (!api) return;
     setIsInitializing(true);
     setActionError(null);
-    // Reload triggers discovery to materialize the user-global root state. A
-    // dedicated initialize IPC may replace this in a later story; the UI
-    // surface stays the same either way.
     try {
-      await api.extensions.reload({});
+      await api.extensions.initializeUserRoot();
     } catch (err) {
       setActionError(
         err instanceof Error ? err.message : "Failed to initialize user extensions root"
@@ -986,11 +996,11 @@ export const ExtensionsSection: React.FC = () => {
 
       {/* Roots in fixed order: Bundled → User-global → Project-local */}
       <div id="extensions-roots-list" className="space-y-3">
-        {ROOT_DISPLAY_ORDER.map((kind) => (
+        {getRootSections(snapshot).map(({ key, kind, root }) => (
           <RootSubsection
-            key={kind}
+            key={key}
             kind={kind}
-            root={findRoot(snapshot, kind)}
+            root={root}
             isInitializing={isInitializing}
             permissions={snapshot?.permissions ?? {}}
             expandedExtensionId={expandedExtensionId}

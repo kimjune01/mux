@@ -3,7 +3,7 @@
  *
  * Usage: bun debug extensions [--root <rootId>]
  *
- * Mirrors ServiceContainer's `roots: () => []` wiring so the output matches
+ * Mirrors ServiceContainer's root discovery wiring so the output matches
  * what `extensions.list` would return over IPC, including stale Grant Records
  * derived from `~/.mux/config.json` and project-local
  * `<project>/.mux/extensions.local.jsonc` files.
@@ -18,6 +18,7 @@ import {
   ExtensionRegistry,
   type RegistrySnapshot,
 } from "@/node/extensions/extensionRegistryService";
+import { createExtensionRootsProvider } from "@/node/extensions/extensionRoots";
 import { GlobalExtensionStateService } from "@/node/extensions/globalExtensionStateService";
 import { ProjectExtensionStateService } from "@/node/extensions/projectExtensionStateService";
 
@@ -32,10 +33,11 @@ export interface DebugExtensionsOutput {
 }
 
 export async function debugExtensionsCommand(options: DebugExtensionsOptions = {}): Promise<void> {
+  const projectState = new ProjectExtensionStateService();
   const registry = new ExtensionRegistry({
-    roots: () => [],
+    roots: createExtensionRootsProvider({ config: defaultConfig, projectState }),
     globalState: new GlobalExtensionStateService(defaultConfig),
-    projectState: new ProjectExtensionStateService(),
+    projectState,
   });
   await registry.reload();
   const output = formatSnapshotForDebug(registry.getSnapshot(), options);
