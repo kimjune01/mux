@@ -538,6 +538,7 @@ export const ExtensionCard: React.FC<ExtensionCardProps> = ({
   //   - "fresh" means no Grant Record exists yet → "Grant".
   //   - null driftStatus means a Grant Record exists and is fully aligned → "Revoke".
   //   - any other driftStatus is drift between current manifest and Grant Record → "Re-grant".
+  const policyGranted = extension.rootKind === "bundled";
   const grantButton: "grant" | "regrant" | "revoke" = (() => {
     if (!permissions || permissions.driftStatus === "fresh") return "grant";
     if (permissions.driftStatus === null) return "revoke";
@@ -675,7 +676,9 @@ export const ExtensionCard: React.FC<ExtensionCardProps> = ({
               </Button>
             )}
 
-            {grantButton === "regrant" ? (
+            {policyGranted ? (
+              <span className="text-muted text-xs">Policy-granted</span>
+            ) : grantButton === "regrant" ? (
               <Button
                 variant="default"
                 size="sm"

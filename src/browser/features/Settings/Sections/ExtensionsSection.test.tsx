@@ -230,7 +230,7 @@ describe("ExtensionsSection", () => {
     const view = renderSection();
 
     await waitFor(() => {
-      expect(view.getByText(/cp -R <ext-package> \/user\/extensions\//)).toBeTruthy();
+      expect(view.getByText(/cd \/user\/extensions && bun add <package-name>/)).toBeTruthy();
     });
     // Action-row "Reload Extensions" + empty-state "Reload" are both present.
     expect(view.getAllByLabelText(/Reload/i).length).toBeGreaterThanOrEqual(1);

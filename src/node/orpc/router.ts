@@ -142,6 +142,7 @@ async function resolveAgentDiscoveryContext(
 ): Promise<{
   runtime: ReturnType<typeof createRuntime>;
   discoveryPath: string;
+  projectPath: string;
   metadata?: WorkspaceMetadata;
 }> {
   if (!input.projectPath && !input.workspaceId) {
@@ -160,7 +161,7 @@ async function resolveAgentDiscoveryContext(
     const discoveryPath = input.disableWorkspaceAgents
       ? metadata.projectPath
       : runtime.getWorkspacePath(metadata.projectPath, metadata.name);
-    return { runtime, discoveryPath, metadata };
+    return { runtime, discoveryPath, projectPath: metadata.projectPath, metadata };
   }
 
   // No workspace - use local runtime with project path
@@ -168,7 +169,7 @@ async function resolveAgentDiscoveryContext(
     { type: "local", srcBaseDir: context.config.srcDir },
     { projectPath: input.projectPath! }
   );
-  return { runtime, discoveryPath: input.projectPath! };
+  return { runtime, discoveryPath: input.projectPath!, projectPath: input.projectPath! };
 }
 
 function isErrnoWithCode(error: unknown, code: string): boolean {
@@ -1509,9 +1510,12 @@ export const router = (authToken?: string) => {
           if (input.workspaceId) {
             await context.aiService.waitForInit(input.workspaceId);
           }
-          const { runtime, discoveryPath } = await resolveAgentDiscoveryContext(context, input);
+          const { runtime, discoveryPath, projectPath } = await resolveAgentDiscoveryContext(
+            context,
+            input
+          );
           return discoverAgentSkills(runtime, discoveryPath, {
-            extensionSkills: context.extensionRegistry.getSkillSources(),
+            extensionSkills: context.extensionRegistry.getSkillSources(projectPath),
           });
         }),
       listDiagnostics: t
@@ -1522,9 +1526,12 @@ export const router = (authToken?: string) => {
           if (input.workspaceId) {
             await context.aiService.waitForInit(input.workspaceId);
           }
-          const { runtime, discoveryPath } = await resolveAgentDiscoveryContext(context, input);
+          const { runtime, discoveryPath, projectPath } = await resolveAgentDiscoveryContext(
+            context,
+            input
+          );
           return discoverAgentSkillsDiagnostics(runtime, discoveryPath, {
-            extensionSkills: context.extensionRegistry.getSkillSources(),
+            extensionSkills: context.extensionRegistry.getSkillSources(projectPath),
           });
         }),
       get: t
@@ -1535,9 +1542,12 @@ export const router = (authToken?: string) => {
           if (input.workspaceId) {
             await context.aiService.waitForInit(input.workspaceId);
           }
-          const { runtime, discoveryPath } = await resolveAgentDiscoveryContext(context, input);
+          const { runtime, discoveryPath, projectPath } = await resolveAgentDiscoveryContext(
+            context,
+            input
+          );
           const result = await readAgentSkill(runtime, discoveryPath, input.skillName, {
-            extensionSkills: context.extensionRegistry.getSkillSources(),
+            extensionSkills: context.extensionRegistry.getSkillSources(projectPath),
           });
           return result.package;
         }),

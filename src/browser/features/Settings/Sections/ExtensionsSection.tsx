@@ -407,11 +407,11 @@ const RootEmptyState: React.FC<RootEmptyStateProps> = ({
     return (
       <div className="space-y-2">
         <p className="text-muted text-xs">
-          User-global root is initialized but contains no Extensions. Drop a package into it via the
-          CLI:
+          User-global root is initialized but contains no Extensions. Install a package from inside
+          the root, then reload:
         </p>
         <pre className="bg-background-tertiary text-foreground overflow-x-auto rounded px-2 py-1 font-mono text-xs">
-          {`cp -R <ext-package> ${root.path}/`}
+          {`cd ${root.path} && bun add <package-name>`}
         </pre>
         <Button
           variant="outline"

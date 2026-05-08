@@ -519,6 +519,11 @@ export class ExtensionRegistry {
     // Annotate descriptors that lost a Conflict Resolver pass with the
     // "conflict" reason so the Settings UI can render the explanation
     // alongside other unavailability reasons.
+    const availableContributionKeys = new Set(
+      conflict.availableContributions.map((c) =>
+        availableContributionKey(c.rootId, c.extensionId, c.type, c.id)
+      )
+    );
     const conflictByExtension = new Map<string, Set<string>>();
     for (const diag of conflict.diagnostics) {
       if (
@@ -538,7 +543,12 @@ export class ExtensionRegistry {
     for (const d of descriptors) {
       const marks = conflictByExtension.get(d.extensionId);
       if (!marks) continue;
-      if (marks.has("*") || marks.has(`${d.type}::${d.id}`)) {
+      if (
+        (marks.has("*") || marks.has(`${d.type}::${d.id}`)) &&
+        !availableContributionKeys.has(
+          availableContributionKey(d.rootId, d.extensionId, d.type, d.id)
+        )
+      ) {
         if (!d.unavailableReasons.includes("conflict")) {
           d.unavailableReasons.push("conflict");
         }
@@ -566,6 +576,15 @@ export class ExtensionRegistry {
     const paths = await pathsFn();
     await cache.write(snapshot, paths);
   }
+}
+
+function availableContributionKey(
+  rootId: string,
+  extensionId: string,
+  type: string,
+  id: string
+): string {
+  return `${rootId}\0${extensionId}\0${type}\0${id}`;
 }
 
 function emptySnapshot(now: number): RegistrySnapshot {
