@@ -1,7 +1,7 @@
 import { os, ORPCError } from "@orpc/server";
 import { DEFAULT_CODER_ARCHIVE_BEHAVIOR } from "@/common/config/coderArchiveBehavior";
 import * as schemas from "@/common/orpc/schemas";
-import { EXPERIMENT_IDS } from "@/common/constants/experiments";
+import { EXPERIMENT_IDS, type ExperimentId } from "@/common/constants/experiments";
 import type { ORPCContext } from "./context";
 import { OnePasswordService } from "@/node/services/onePasswordService";
 import {
@@ -4819,6 +4819,62 @@ export const router = (authToken?: string) => {
         .output(schemas.experiments.setOverride.output)
         .handler(async ({ context, input }) => {
           await context.experimentsService.setOverride(input.experimentId, input.enabled);
+        }),
+      onChanged: t
+        .input(schemas.experiments.onChanged.input)
+        .output(schemas.experiments.onChanged.output)
+        .handler(async function* ({ context, signal }) {
+          let resolveNext: (() => void) | null = null;
+          const pendingExperimentIds: ExperimentId[] = [];
+          let ended = false;
+
+          const push = (experimentId: ExperimentId) => {
+            if (ended) return;
+            pendingExperimentIds.push(experimentId);
+            if (resolveNext) {
+              const resolve = resolveNext;
+              resolveNext = null;
+              resolve();
+            }
+          };
+
+          const unsubscribe = context.experimentsService.onExperimentChanged(push);
+
+          const onAbort = () => {
+            if (ended) return;
+            ended = true;
+            if (resolveNext) {
+              const resolve = resolveNext;
+              resolveNext = null;
+              resolve();
+            }
+          };
+
+          if (signal) {
+            if (signal.aborted) {
+              onAbort();
+            } else {
+              signal.addEventListener("abort", onAbort, { once: true });
+            }
+          }
+
+          try {
+            while (!ended) {
+              if (pendingExperimentIds.length > 0) {
+                const experimentId = pendingExperimentIds.shift();
+                if (experimentId) yield experimentId;
+                continue;
+              }
+
+              await new Promise<void>((resolve) => {
+                resolveNext = resolve;
+              });
+            }
+          } finally {
+            ended = true;
+            signal?.removeEventListener("abort", onAbort);
+            unsubscribe();
+          }
         }),
       reload: t
         .input(schemas.experiments.reload.input)
