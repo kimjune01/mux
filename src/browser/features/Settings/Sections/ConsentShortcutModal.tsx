@@ -73,7 +73,6 @@ export const ConsentShortcutModal: React.FC<ConsentShortcutModalProps> = ({
   return (
     <div
       role="dialog"
-      aria-modal="true"
       aria-labelledby="consent-shortcut-title"
       data-testid="consent-shortcut-modal"
       className="fixed inset-0 z-[1500] flex items-center justify-center"

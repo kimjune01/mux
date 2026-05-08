@@ -216,16 +216,18 @@ describe("extensions IPC — list / reload / onChanged", () => {
     const p1 = collect(it1);
     const p2 = collect(it2);
 
-    // Trigger two snapshot replacements.
     await client.extensions.reload({});
     await client.extensions.reload({});
 
-    // Give iterators a moment to receive the events, then abort.
-    await new Promise((r) => setTimeout(r, 10));
+    const [c1, c2] = await Promise.race([
+      Promise.all([p1, p2]),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error("timed out waiting for extension events")), 1000)
+      ),
+    ]);
     ctrl1.abort();
     ctrl2.abort();
 
-    const [c1, c2] = await Promise.all([p1, p2]);
     expect(c1).toBeGreaterThanOrEqual(2);
     expect(c2).toBeGreaterThanOrEqual(2);
   });

@@ -87,6 +87,40 @@ describe("validateManifest envelope", () => {
     expect(fields.some((m) => m.includes("icon"))).toBe(true);
     expect(fields.some((m) => m.includes("futureField"))).toBe(true);
   });
+
+  test("accepts only http(s) homepage values", () => {
+    const good = validateManifest(
+      input({
+        rawMux: {
+          manifestVersion: 1,
+          id: "publisher.foo",
+          homepage: "https://example.com/docs",
+          contributes: {},
+        },
+      })
+    );
+    expect(good.ok).toBe(true);
+    if (good.ok) {
+      expect(good.manifest.homepage).toBe("https://example.com/docs");
+    }
+
+    const bad = validateManifest(
+      input({
+        rawMux: {
+          manifestVersion: 1,
+          id: "publisher.foo",
+          homepage: "javascript:alert(1)",
+          contributes: {},
+        },
+      })
+    );
+    expect(bad.ok).toBe(true);
+    if (!bad.ok) return;
+    expect(bad.manifest.homepage).toBeUndefined();
+    expect(
+      bad.diagnostics.some((d) => d.code === "manifest.homepage.invalid" && d.severity === "warn")
+    ).toBe(true);
+  });
 });
 
 describe("Reserved Extension Identity Prefix", () => {

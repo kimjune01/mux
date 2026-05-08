@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { extensionPermissionKey } from "@/common/extensions/extensionPermissionKey";
 import type { GrantRecord } from "@/common/extensions/globalExtensionState";
 import type { ValidatedManifest } from "@/common/extensions/manifestValidator";
 import type {
@@ -143,7 +144,8 @@ describe("debug extensions — formatSnapshotForDebug", () => {
       });
       // Grant Record content is included verbatim — distribution identity
       // (name + version) and granted permissions are diagnostic, not secret.
-      const permEntry = out.snapshot!.permissions["author.skill"];
+      const permEntry =
+        out.snapshot!.permissions[extensionPermissionKey("user-global", "author.skill")];
       if (permEntry == null) throw new Error("missing permissions entry");
       expect(Array.isArray(permEntry.effectivePermissions)).toBe(true);
       expect(Array.isArray(permEntry.contributions)).toBe(true);
@@ -263,7 +265,9 @@ describe("debug extensions — formatSnapshotForDebug", () => {
       expect(
         out.snapshot!.availableContributions.every((c) => c.extensionId === "global.skill")
       ).toBe(true);
-      expect(Object.keys(out.snapshot!.permissions)).toEqual(["global.skill"]);
+      expect(Object.keys(out.snapshot!.permissions)).toEqual([
+        extensionPermissionKey("user-global", "global.skill"),
+      ]);
     } finally {
       await env.cleanup();
     }

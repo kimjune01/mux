@@ -130,6 +130,7 @@ export class ExtensionRootWatcher {
   }
 
   private scheduleReload(): void {
+    if (this.closed) return;
     if (this.debounceTimer !== undefined) clearTimeout(this.debounceTimer);
     this.debounceTimer = setTimeout(() => {
       this.debounceTimer = undefined;

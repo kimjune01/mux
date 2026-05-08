@@ -459,11 +459,11 @@ export interface ExtensionCardProps {
    * focused; the card itself only renders the indicator.
    */
   focused?: boolean;
-  onReload: (rootId: string, extensionId: string) => void;
-  onEnable: (rootId: string, extensionId: string) => void;
-  onDisable: (rootId: string, extensionId: string) => void;
-  onGrant: (rootId: string, extensionId: string, grant: GrantRecord) => void;
-  onRevoke: (rootId: string, extensionId: string) => void;
+  onReload: (rootId: string, extensionId: string) => void | Promise<void>;
+  onEnable: (rootId: string, extensionId: string) => void | Promise<void>;
+  onDisable: (rootId: string, extensionId: string) => void | Promise<void>;
+  onGrant: (rootId: string, extensionId: string, grant: GrantRecord) => void | Promise<void>;
+  onRevoke: (rootId: string, extensionId: string) => void | Promise<void>;
   /**
    * Opens the Consent Shortcut flow for this extension. Provided by the
    * section so trust + enable + grant can run as one transaction. Optional so

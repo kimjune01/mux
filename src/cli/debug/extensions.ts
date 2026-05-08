@@ -13,6 +13,7 @@
  * credentials, so the snapshot passes through verbatim apart from the
  * optional --root filter.
  */
+import { rootIdFromPermissionKey } from "@/common/extensions/extensionPermissionKey";
 import { defaultConfig } from "@/node/config";
 import {
   ExtensionRegistry,
@@ -60,9 +61,11 @@ export function formatSnapshotForDebug(
   const matchedExtensionIds = new Set((matchedRoot?.extensions ?? []).map((e) => e.extensionId));
 
   const filteredPermissions: RegistrySnapshot["permissions"] = Object.fromEntries(
-    Object.entries(snapshot.permissions).filter(([extensionId]) =>
-      matchedExtensionIds.has(extensionId)
-    )
+    Object.entries(snapshot.permissions).filter(([permissionKey]) => {
+      const rootId = rootIdFromPermissionKey(permissionKey);
+      if (rootId !== null) return rootId === filterRootId;
+      return matchedExtensionIds.has(permissionKey);
+    })
   );
 
   const filtered: RegistrySnapshot = {

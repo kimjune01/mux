@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { X } from "lucide-react";
 
 import { Button } from "@/browser/components/Button/Button";
@@ -33,11 +34,25 @@ export const ExtensionsCheatSheetModal: React.FC<ExtensionsCheatSheetModalProps>
   isOpen,
   onClose,
 }) => {
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    closeButtonRef.current?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
   return (
     <div
       role="dialog"
-      aria-modal="true"
       aria-labelledby="extensions-cheatsheet-title"
       className="fixed inset-0 z-[1500] flex items-center justify-center"
       data-testid="extensions-cheatsheet-modal"
@@ -54,6 +69,7 @@ export const ExtensionsCheatSheetModal: React.FC<ExtensionsCheatSheetModalProps>
             Extensions keyboard shortcuts
           </h3>
           <Button
+            ref={closeButtonRef}
             variant="ghost"
             size="icon"
             className="h-6 w-6"

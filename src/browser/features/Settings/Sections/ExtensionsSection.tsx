@@ -29,6 +29,7 @@ import {
   KEYBINDS,
   matchesKeybind,
 } from "@/browser/utils/ui/keybinds";
+import { extensionPermissionKey } from "@/common/extensions/extensionPermissionKey";
 import type * as extensionRegistrySchemas from "@/common/orpc/schemas/extensionRegistry";
 import { ConsentShortcutModal } from "./ConsentShortcutModal";
 import { DestructiveConfirmDialog } from "./DestructiveConfirmDialog";
@@ -120,11 +121,11 @@ function hasPendingPermissionDrift(snapshot: RegistrySnapshot | null): boolean {
 }
 
 interface ExtensionActionHandlers {
-  onReload: (rootId: string, extensionId: string) => void;
-  onEnable: (rootId: string, extensionId: string) => void;
-  onDisable: (rootId: string, extensionId: string) => void;
-  onGrant: (rootId: string, extensionId: string, grant: GrantRecord) => void;
-  onRevoke: (rootId: string, extensionId: string) => void;
+  onReload: (rootId: string, extensionId: string) => void | Promise<void>;
+  onEnable: (rootId: string, extensionId: string) => void | Promise<void>;
+  onDisable: (rootId: string, extensionId: string) => void | Promise<void>;
+  onGrant: (rootId: string, extensionId: string, grant: GrantRecord) => void | Promise<void>;
+  onRevoke: (rootId: string, extensionId: string) => void | Promise<void>;
   onQuickSetup: (rootId: string, extensionId: string) => void;
 }
 
@@ -264,7 +265,11 @@ const RootSubsection: React.FC<RootSubsectionProps> = ({
                 <ExtensionCard
                   key={`${ext.rootId}:${ext.extensionId}`}
                   extension={ext}
-                  permissions={permissions[ext.extensionId] ?? null}
+                  permissions={
+                    permissions[extensionPermissionKey(ext.rootId, ext.extensionId)] ??
+                    permissions[ext.extensionId] ??
+                    null
+                  }
                   inspectionOnly={inspectionOnly}
                   forceExpanded={expandedExtensionId === ext.extensionId}
                   focused={focusedExtensionId === ext.extensionId}
@@ -577,26 +582,24 @@ export const ExtensionsSection: React.FC = () => {
 
   const handleEnableExtension = useCallback(
     (rootId: string, extensionId: string) =>
-      void runExtensionAction("enable extension", () =>
-        api!.extensions.enable({ rootId, extensionId })
-      ),
+      runExtensionAction("enable extension", () => api!.extensions.enable({ rootId, extensionId })),
     [api, runExtensionAction]
   );
   const handleGrantExtension = useCallback(
     (rootId: string, extensionId: string, grant: GrantRecord) =>
-      void runExtensionAction("grant extension", () =>
+      runExtensionAction("grant extension", () =>
         api!.extensions.grant({ rootId, extensionId, grant })
       ),
     [api, runExtensionAction]
   );
   const handleReloadExtension = useCallback(
     (rootId: string, _extensionId: string) =>
-      void runExtensionAction("reload extension", () => api!.extensions.reload({ rootId })),
+      runExtensionAction("reload extension", () => api!.extensions.reload({ rootId })),
     [api, runExtensionAction]
   );
   const handleForgetStale = useCallback(
     (rootId: string, extensionId: string) =>
-      void runExtensionAction("forget stale record", () =>
+      runExtensionAction("forget stale record", () =>
         api!.extensions.forgetStale({ rootId, extensionId })
       ),
     [api, runExtensionAction]
@@ -675,7 +678,10 @@ export const ExtensionsSection: React.FC = () => {
       const requiresTrustRoot = root?.kind === "project-local" && !root.trusted;
       setConsentTarget({
         extension: ext,
-        permissions: snapshot?.permissions[extensionId] ?? null,
+        permissions:
+          snapshot?.permissions[extensionPermissionKey(rootId, extensionId)] ??
+          snapshot?.permissions[extensionId] ??
+          null,
         requiresTrustRoot,
       });
     },
@@ -828,7 +834,7 @@ export const ExtensionsSection: React.FC = () => {
         e.preventDefault();
         stopKeyboardPropagation(e);
         if (focused.enabled) handleRequestDisable(focused.rootId, focused.extensionId);
-        else handleEnableExtension(focused.rootId, focused.extensionId);
+        else void handleEnableExtension(focused.rootId, focused.extensionId);
         return;
       }
       if (matchesKeybind(e, KEYBINDS.EXTENSIONS_GRANT)) {
@@ -998,30 +1004,35 @@ export const ExtensionsSection: React.FC = () => {
         </div>
       )}
 
-      {/* Roots in fixed order: Bundled → User-global → Project-local */}
-      <div id="extensions-roots-list" className="space-y-3">
-        {getRootSections(snapshot).map(({ key, kind, root }) => (
-          <RootSubsection
-            key={key}
-            kind={kind}
-            root={root}
-            isInitializing={isInitializing}
-            permissions={snapshot?.permissions ?? {}}
-            expandedExtensionId={expandedExtensionId}
-            focusedExtensionId={focusedExtensionId}
-            onReloadRoot={(rootId) => void handleReload(rootId)}
-            onInitializeUserRoot={() => void handleInitializeUserRoot()}
-            onTrustRoot={(rootId) => void handleTrustRoot(rootId)}
-            onUntrustRoot={handleRequestUntrustRoot}
-            onReload={handleReloadExtension}
-            onEnable={handleEnableExtension}
-            onDisable={handleRequestDisable}
-            onGrant={handleGrantExtension}
-            onRevoke={handleRequestRevoke}
-            onQuickSetup={handleQuickSetup}
-          />
-        ))}
-      </div>
+      {snapshot === null ? (
+        <div className="border-border-light bg-background-secondary text-muted-foreground rounded-md border px-3 py-4 text-sm">
+          Loading extension registry…
+        </div>
+      ) : (
+        <div id="extensions-roots-list" className="space-y-3">
+          {getRootSections(snapshot).map(({ key, kind, root }) => (
+            <RootSubsection
+              key={key}
+              kind={kind}
+              root={root}
+              isInitializing={isInitializing}
+              permissions={snapshot?.permissions ?? {}}
+              expandedExtensionId={expandedExtensionId}
+              focusedExtensionId={focusedExtensionId}
+              onReloadRoot={(rootId) => void handleReload(rootId)}
+              onInitializeUserRoot={() => void handleInitializeUserRoot()}
+              onTrustRoot={(rootId) => void handleTrustRoot(rootId)}
+              onUntrustRoot={handleRequestUntrustRoot}
+              onReload={handleReloadExtension}
+              onEnable={handleEnableExtension}
+              onDisable={handleRequestDisable}
+              onGrant={handleGrantExtension}
+              onRevoke={handleRequestRevoke}
+              onQuickSetup={handleQuickSetup}
+            />
+          ))}
+        </div>
+      )}
 
       {snapshot?.staleRecords && snapshot.staleRecords.length > 0 && (
         <div className="space-y-2">
@@ -1035,7 +1046,7 @@ export const ExtensionsSection: React.FC = () => {
               <StaleRecordCard
                 key={`${record.rootId}:${record.extensionId}`}
                 record={record}
-                onForget={handleForgetStale}
+                onForget={(rootId, extensionId) => void handleForgetStale(rootId, extensionId)}
               />
             ))}
           </div>

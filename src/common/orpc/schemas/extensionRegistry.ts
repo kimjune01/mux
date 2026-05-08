@@ -103,7 +103,6 @@ export const AvailableContributionSchema = z.object({
 });
 
 export const UnavailableReasonSchema = z.enum([
-  "manifest-invalid",
   "untrusted-root",
   "disabled",
   "ungranted",
@@ -170,7 +169,7 @@ export const RegistrySnapshotSchema = z.object({
   availableContributions: z.array(AvailableContributionSchema),
   resolverDiagnostics: z.array(ExtensionDiagnosticSchema),
   descriptors: z.array(InspectionDescriptorSchema),
-  permissions: z.record(ExtensionIdentitySchema, CalculatePermissionsResultSchema),
+  permissions: z.record(z.string(), CalculatePermissionsResultSchema),
   staleRecords: z.array(StaleRecordSchema),
 });
 

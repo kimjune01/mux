@@ -1,5 +1,9 @@
 import type { z } from "zod";
 
+import {
+  extensionIdFromPermissionKey,
+  rootIdFromPermissionKey,
+} from "@/common/extensions/extensionPermissionKey";
 import type * as extensionRegistrySchemas from "@/common/orpc/schemas/extensionRegistry";
 
 type RegistrySnapshot = z.infer<typeof extensionRegistrySchemas.RegistrySnapshotSchema>;
@@ -243,15 +247,17 @@ export function logSnapshotDiagnostics(snapshot: RegistrySnapshot): void {
     logDiagnostic(diagnostic, { rootId: null });
   }
 
-  for (const [extensionId, permissions] of Object.entries(snapshot.permissions)) {
+  for (const [permissionKey, permissions] of Object.entries(snapshot.permissions)) {
     if (!permissions) continue;
     if (hasPendingDrift(permissions)) {
+      const extensionId = extensionIdFromPermissionKey(permissionKey);
       emitSynthetic({
         kind: "drift",
         code: "permissions.drift",
         severity: "info",
         message: `Operational permissions for ${extensionId} have drifted (${permissions.driftStatus ?? "pending-new"}); awaiting re-grant.`,
-        rootId: findRootIdForExtension(snapshot, extensionId),
+        rootId:
+          rootIdFromPermissionKey(permissionKey) ?? findRootIdForExtension(snapshot, extensionId),
         extensionId,
         occurredAt: now,
       });

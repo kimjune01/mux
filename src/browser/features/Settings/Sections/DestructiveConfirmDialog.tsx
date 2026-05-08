@@ -42,7 +42,6 @@ export const DestructiveConfirmDialog: React.FC<DestructiveConfirmDialogProps> =
   return (
     <div
       role="alertdialog"
-      aria-modal="true"
       aria-labelledby="destructive-confirm-title"
       data-testid="destructive-confirm-dialog"
       className="fixed inset-0 z-[1500] flex items-center justify-center"

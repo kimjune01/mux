@@ -258,9 +258,9 @@ describe("ExtensionsSection", () => {
     const view = renderSection();
 
     await waitFor(() => {
-      expect(view.getByText(/Bundled/i)).toBeTruthy();
+      expect(view.getByTestId("root-subsection-bundled-root")).toBeTruthy();
     });
-    expect(view.queryByText(/Project-local/i)).toBeNull();
+    expect(view.queryByTestId("root-subsection-project-root")).toBeNull();
   });
 
   test("project-local present + root untrusted: shows Trust this root header action", async () => {

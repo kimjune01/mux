@@ -1,5 +1,6 @@
 import { EventEmitter } from "events";
 
+import { extensionPermissionKey } from "@/common/extensions/extensionPermissionKey";
 import {
   resolveConflicts,
   type AvailableContribution,
@@ -39,7 +40,6 @@ import type { SnapshotCacheService } from "@/node/extensions/snapshotCacheServic
 export type ExtensionScope = { kind: "global" } | { kind: "project-local"; projectPath: string };
 
 export type UnavailableReason =
-  | "manifest-invalid"
   | "untrusted-root"
   | "disabled"
   | "ungranted"
@@ -418,34 +418,8 @@ export class ExtensionRegistry {
     this.emitter.emit("changed");
   }
 
-  private async runReloadRoot(rootId: string): Promise<void> {
-    if (this.options.isEnabled && !this.options.isEnabled()) {
-      return this.runReload();
-    }
-    const previous = this.liveSnapshot;
-    if (!previous) return this.runReload();
-    const allRoots = await this.options.roots();
-    const target = allRoots.find((r) => r.rootId === rootId);
-    if (!target) return this.runReload();
-    const now = this.options.now?.() ?? Date.now();
-    const preloaded = await this.preloadState(allRoots);
-    const discover = this.options.discoverFn ?? discoverExtensions;
-    const discovery = await discover({
-      roots: [target],
-      state: preloaded.stateLookup,
-      perRootTimeoutMs: this.options.perRootTimeoutMs,
-      perFileTimeoutMs: this.options.perFileTimeoutMs,
-      now,
-    });
-    const splicedRoots = previous.roots.map((r) => (r.rootId === rootId ? discovery.roots[0] : r));
-    if (!splicedRoots.some((r) => r.rootId === rootId)) {
-      splicedRoots.push(discovery.roots[0]);
-    }
-    const splicedDiscovery: DiscoverySnapshot = { generatedAt: now, roots: splicedRoots };
-    const next = this.composeSnapshot(splicedDiscovery, now, preloaded);
-    this.liveSnapshot = next;
-    await this.maybeWriteCache(next);
-    this.emitter.emit("changed");
+  private async runReloadRoot(_rootId: string): Promise<void> {
+    return this.runReload();
   }
 
   private async preloadState(roots: readonly ExtensionRootDescriptor[]): Promise<PreloadedState> {
@@ -494,7 +468,7 @@ export class ExtensionRegistry {
         liveExtensionKeys.add(staleRecordKey(root.rootId, root.kind, ext.extensionId));
         const grant = lookupGrant(ext, root.rootId, preloaded);
         const permResult = computePermissions(ext, grant);
-        permissions[ext.extensionId] = permResult;
+        permissions[extensionPermissionKey(ext.rootId, ext.extensionId)] = permResult;
 
         const isTrusted = root.trusted;
         for (const c of ext.contributions) {
@@ -605,6 +579,9 @@ function lookupGrant(
   rootId: string,
   preloaded: PreloadedState
 ): GrantRecord | undefined {
+  if (ext.rootKind === "bundled") {
+    return undefined;
+  }
   if (ext.rootKind === "project-local") {
     const projectPath = preloaded.rootIdToProjectPath.get(rootId);
     if (!projectPath) return undefined;

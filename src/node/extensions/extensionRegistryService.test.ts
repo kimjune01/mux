@@ -4,6 +4,7 @@ import * as os from "os";
 import * as path from "path";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
+import { extensionPermissionKey } from "@/common/extensions/extensionPermissionKey";
 import { ExtensionRegistry, type DiscoverFn } from "./extensionRegistryService";
 import { createTestExtensionRegistry } from "./testExtensionRegistry";
 import {
@@ -298,7 +299,7 @@ describe("ExtensionRegistry — bundled policy auto-grant", () => {
     expect(contribs[0]).toMatchObject({ id: "demo", extensionId: "mux.platformdemo" });
 
     const snapshot = env.registry.getSnapshot();
-    const perms = snapshot?.permissions["mux.platformdemo"];
+    const perms = snapshot?.permissions[extensionPermissionKey("bundled", "mux.platformdemo")];
     // The synthesized policy grant must include the inferred registration
     // permission so the contribution clears `missing-permissions`, AND
     // driftStatus stays null — a synthesized grant always matches the
@@ -525,7 +526,9 @@ describe("ExtensionRegistry — state transitions", () => {
     expect(persisted?.requestedPermissionsHash).toMatch(/^[0-9a-f]{64}$/);
 
     const snapshot = env.registry.getSnapshot();
-    expect(snapshot?.permissions["author.skill"]?.driftStatus).toBeNull();
+    expect(
+      snapshot?.permissions[extensionPermissionKey("user-global", "author.skill")]?.driftStatus
+    ).toBeNull();
   });
 });
 
@@ -666,7 +669,7 @@ describe("ExtensionRegistry — atomic snapshot replacement", () => {
 });
 
 describe("ExtensionRegistry — per-root reload", () => {
-  test("reloadRoot only re-runs discovery for the targeted root", async () => {
+  test("reloadRoot performs a full coherent reload", async () => {
     const bundled: ExtensionRootDescriptor = {
       rootId: "bundled",
       kind: "bundled",
@@ -697,7 +700,7 @@ describe("ExtensionRegistry — per-root reload", () => {
       expect(userCount).toBe(1);
 
       await env.registry.reloadRoot(userGlobal.rootId);
-      expect(bundledCount).toBe(1);
+      expect(bundledCount).toBe(2);
       expect(userCount).toBe(2);
     } finally {
       await env.cleanup();

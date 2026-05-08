@@ -132,6 +132,15 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function parseHttpUrl(value: string): string | null {
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" || url.protocol === "https:" ? url.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
 export function validateManifest(input: ValidateManifestInput): ManifestValidationResult {
   const occurredAt = input.now ?? Date.now();
   const diagnostics: ExtensionDiagnostic[] = [];
@@ -283,7 +292,19 @@ export function validateManifest(input: ValidateManifestInput): ManifestValidati
   if (typeof raw.displayName === "string") manifest.displayName = raw.displayName;
   if (typeof raw.description === "string") manifest.description = raw.description;
   if (typeof raw.publisher === "string") manifest.publisher = raw.publisher;
-  if (typeof raw.homepage === "string") manifest.homepage = raw.homepage;
+  if (typeof raw.homepage === "string") {
+    const homepage = parseHttpUrl(raw.homepage);
+    if (homepage) {
+      manifest.homepage = homepage;
+    } else {
+      diagnostics.push({
+        code: "manifest.homepage.invalid",
+        severity: "warn",
+        message: "mux.homepage must be an http:// or https:// URL when provided.",
+        occurredAt,
+      });
+    }
+  }
 
   return { ok: true, manifest, diagnostics };
 }

@@ -38,6 +38,8 @@ interface ProjectExtensionStateOnDisk {
 //   `.git/info/exclude` (per-clone, not committed) so trust decisions stay
 //   machine-local.
 export class ProjectExtensionStateService {
+  private writeQueue: Promise<unknown> = Promise.resolve();
+
   filePathFor(projectPath: string): string {
     return path.join(projectPath, PROJECT_EXTENSION_STATE_DIR, PROJECT_EXTENSION_STATE_FILE);
   }
@@ -52,8 +54,10 @@ export class ProjectExtensionStateService {
   }
 
   async setRootTrusted(projectPath: string, trusted: boolean): Promise<void> {
-    const { state } = await this.load(projectPath);
-    await this.write(projectPath, trusted, state.extensions);
+    await this.enqueue(async () => {
+      const { state } = await this.load(projectPath);
+      await this.write(projectPath, trusted, state.extensions);
+    });
   }
 
   async setEnabled(projectPath: string, extensionId: string, enabled: boolean): Promise<void> {
@@ -70,6 +74,12 @@ export class ProjectExtensionStateService {
 
   async forget(projectPath: string, extensionId: string): Promise<void> {
     await this.mutateRecord(projectPath, extensionId, () => null);
+  }
+
+  private async enqueue<T>(fn: () => Promise<T>): Promise<T> {
+    const next = this.writeQueue.then(fn, fn);
+    this.writeQueue = next.catch(() => undefined);
+    return next;
   }
 
   private async readRaw(projectPath: string): Promise<unknown> {
@@ -97,15 +107,17 @@ export class ProjectExtensionStateService {
     extensionId: string,
     fn: (current: ExtensionStateRecord) => ExtensionStateRecord | null
   ): Promise<void> {
-    const { state } = await this.load(projectPath);
-    const next = fn(state.extensions[extensionId] ?? {});
-    const extensions = { ...state.extensions };
-    if (next == null || (next.enabled === undefined && next.grant === undefined)) {
-      delete extensions[extensionId];
-    } else {
-      extensions[extensionId] = next;
-    }
-    await this.write(projectPath, state.rootTrusted, extensions);
+    await this.enqueue(async () => {
+      const { state } = await this.load(projectPath);
+      const next = fn(state.extensions[extensionId] ?? {});
+      const extensions = { ...state.extensions };
+      if (next == null || (next.enabled === undefined && next.grant === undefined)) {
+        delete extensions[extensionId];
+      } else {
+        extensions[extensionId] = next;
+      }
+      await this.write(projectPath, state.rootTrusted, extensions);
+    });
   }
 
   private async write(
