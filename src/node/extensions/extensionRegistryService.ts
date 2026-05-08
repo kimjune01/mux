@@ -563,15 +563,18 @@ export class ExtensionRegistry {
         continue;
       }
       if (!diag.extensionId) continue;
-      const set = conflictByExtension.get(diag.extensionId) ?? new Set<string>();
+      const key = `${diag.rootId ?? ""}\0${diag.extensionId}`;
+      const set = conflictByExtension.get(key) ?? new Set<string>();
       const ref = diag.contributionRef;
       // For extension-identity conflicts, mark every contribution; for
       // contribution-identity conflicts, mark only the referenced one.
       set.add(ref ? `${ref.type}::${ref.id ?? ""}` : "*");
-      conflictByExtension.set(diag.extensionId, set);
+      conflictByExtension.set(key, set);
     }
     for (const d of descriptors) {
-      const marks = conflictByExtension.get(d.extensionId);
+      const marks =
+        conflictByExtension.get(`${d.rootId}\0${d.extensionId}`) ??
+        conflictByExtension.get(`\0${d.extensionId}`);
       if (!marks) continue;
       if (
         (marks.has("*") || marks.has(`${d.type}::${d.id}`)) &&

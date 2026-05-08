@@ -177,7 +177,8 @@ const RootSubsection: React.FC<RootSubsectionProps> = ({
   const baseExtensions = root?.extensions ?? [];
   const extensions = baseExtensions.map((ext: DiscoveredExtension) => {
     const diagnostics: ExtensionDiagnostic[] = resolverDiagnostics.filter(
-      (diag) => diag.extensionId === ext.extensionId
+      (diag) =>
+        diag.extensionId === ext.extensionId && (diag.rootId == null || diag.rootId === ext.rootId)
     );
     return diagnostics.length > 0
       ? { ...ext, diagnostics: [...ext.diagnostics, ...diagnostics] }

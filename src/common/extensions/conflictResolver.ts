@@ -99,6 +99,7 @@ export function resolveConflicts(input: ResolveConflictsInput): ResolveConflicts
           code: "extension.identity.conflict",
           severity: "error",
           message: `Extension identity "${extensionId}" from ${c.rootKind} conflicts with claims from: ${roots}.`,
+          rootId: c.rootId,
           extensionId,
           occurredAt,
         });
@@ -159,6 +160,7 @@ export function resolveConflicts(input: ResolveConflictsInput): ResolveConflicts
           code: "contribution.identity.conflict",
           severity: "warn",
           message: `Contribution "${type}/${id}" claimed by multiple Extensions: ${claimants}.`,
+          rootId: owner.rootId,
           extensionId: owner.extensionId,
           contributionRef: { type, id },
           occurredAt,

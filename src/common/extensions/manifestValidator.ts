@@ -32,6 +32,7 @@ export interface ExtensionDiagnostic {
   code: string;
   severity: ExtensionDiagnosticSeverity;
   message: string;
+  rootId?: string;
   extensionId?: string;
   contributionRef?: ExtensionDiagnosticContributionRef;
   suggestedAction?: string;

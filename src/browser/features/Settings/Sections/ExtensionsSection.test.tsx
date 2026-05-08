@@ -800,6 +800,40 @@ describe("ExtensionsSection", () => {
     expect(item?.getAttribute("data-diagnostic-severity")).toBe("error");
   });
 
+  test("resolver diagnostics only attach to the owning root card", async () => {
+    const userExt = makeExtension({ rootId: "user-root", rootKind: "user-global" });
+    const projectExt = makeExtension({ rootId: "project-root", rootKind: "project-local" });
+    const snapshot = makeSnapshot([
+      makeRoot({ rootId: "user-root", kind: "user-global", extensions: [userExt] }),
+      makeRoot({ rootId: "project-root", kind: "project-local", extensions: [projectExt] }),
+    ]);
+    snapshot.permissions = {
+      [userExt.extensionId]: makePermissions({ driftStatus: null }),
+      [`${projectExt.rootId}\0${projectExt.extensionId}`]: makePermissions({ driftStatus: null }),
+    };
+    snapshot.resolverDiagnostics = [
+      {
+        code: "extension.identity.conflict",
+        severity: "error",
+        message: "user-global conflict",
+        rootId: userExt.rootId,
+        extensionId: userExt.extensionId,
+        occurredAt: 0,
+      },
+    ];
+    setApi(snapshot);
+
+    const view = renderSection();
+    await waitFor(() => view.getAllByText("Demo Extension"));
+
+    expect(
+      view.getByTestId(getExtensionCardTestId(userExt)).querySelector('[data-status="conflict"]')
+    ).toBeTruthy();
+    expect(
+      view.getByTestId(getExtensionCardTestId(projectExt)).querySelector('[data-status="conflict"]')
+    ).toBeNull();
+  });
+
   test("resolver conflicts feed extension card status", async () => {
     const ext = makeExtension({ enabled: true, granted: true });
     const snapshot = makeSnapshot([

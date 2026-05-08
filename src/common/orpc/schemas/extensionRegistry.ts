@@ -30,6 +30,7 @@ export const ExtensionDiagnosticSchema = z.object({
   code: z.string(),
   severity: ExtensionDiagnosticSeveritySchema,
   message: z.string(),
+  rootId: z.string().nullish(),
   extensionId: z.string().nullish(),
   contributionRef: ExtensionDiagnosticContributionRefSchema.nullish(),
   suggestedAction: z.string().nullish(),
