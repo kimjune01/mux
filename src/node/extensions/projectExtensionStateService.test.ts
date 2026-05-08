@@ -227,6 +227,24 @@ describe("ProjectExtensionStateService", () => {
     expect(after).toContain(".mux/extensions.local.jsonc");
   });
 
+  test("nested project writes git exclude pattern relative to the worktree root", async () => {
+    await execFileAsync("git", ["init"], { cwd: projectDir });
+    const nestedProjectDir = path.join(projectDir, "subproject");
+    await mkdir(nestedProjectDir, { recursive: true });
+
+    await service.setRootTrusted(nestedProjectDir, true);
+
+    const after = await readExcludeFile(projectDir);
+    expect(after).toContain("subproject/.mux/extensions.local.jsonc");
+
+    const { stdout } = await execFileAsync(
+      "git",
+      ["check-ignore", "subproject/.mux/extensions.local.jsonc"],
+      { cwd: projectDir }
+    );
+    expect(stdout.trim()).toBe("subproject/.mux/extensions.local.jsonc");
+  });
+
   test("idempotent gitignore: existing pattern is not duplicated", async () => {
     await execFileAsync("git", ["init"], { cwd: projectDir });
 

@@ -16,12 +16,24 @@ const execFileAsync = promisify(execFile);
 
 const PROJECT_EXTENSION_STATE_DIR = ".mux";
 const PROJECT_EXTENSION_STATE_FILE = "extensions.local.jsonc";
-const PROJECT_EXTENSION_STATE_GITIGNORE_PATTERN = `${PROJECT_EXTENSION_STATE_DIR}/${PROJECT_EXTENSION_STATE_FILE}`;
 
 interface ProjectExtensionStateOnDisk {
   schemaVersion: typeof PROJECT_EXTENSION_STATE_SCHEMA_VERSION;
   rootTrusted?: boolean;
   extensions?: Record<string, ExtensionStateRecord>;
+}
+
+function gitExcludePatternFor(worktreeRoot: string, stateFilePath: string): string | null {
+  const relative = path.relative(worktreeRoot, stateFilePath);
+  if (
+    relative.length === 0 ||
+    relative === ".." ||
+    relative.startsWith(`..${path.sep}`) ||
+    path.isAbsolute(relative)
+  ) {
+    return null;
+  }
+  return relative.split(path.sep).join("/");
 }
 
 // Persists per-project Trusted Extension Root flag plus per-Extension
@@ -152,6 +164,20 @@ export class ProjectExtensionStateService {
         return;
       }
 
+      const worktreeRootRes = await execFileAsync("git", ["rev-parse", "--show-toplevel"], {
+        cwd: projectPath,
+        timeout: 10_000,
+      });
+      const worktreeRootRaw = worktreeRootRes.stdout.trim();
+      if (worktreeRootRaw.length === 0) {
+        return;
+      }
+      const worktreeRoot = path.resolve(projectPath, worktreeRootRaw);
+      const excludePattern = gitExcludePatternFor(worktreeRoot, this.filePathFor(projectPath));
+      if (excludePattern == null) {
+        return;
+      }
+
       const excludePathRes = await execFileAsync(
         "git",
         ["rev-parse", "--git-path", "info/exclude"],
@@ -178,13 +204,12 @@ export class ProjectExtensionStateService {
           .map((line) => line.trim())
           .filter((line) => line.length > 0)
       );
-      if (existingPatterns.has(PROJECT_EXTENSION_STATE_GITIGNORE_PATTERN)) {
+      if (existingPatterns.has(excludePattern)) {
         return;
       }
 
       const needsNewline = existing.length > 0 && !existing.endsWith("\n");
-      const updated =
-        existing + (needsNewline ? "\n" : "") + PROJECT_EXTENSION_STATE_GITIGNORE_PATTERN + "\n";
+      const updated = existing + (needsNewline ? "\n" : "") + excludePattern + "\n";
 
       await mkdir(path.dirname(excludeFilePath), { recursive: true });
       await writeFileAtomic(excludeFilePath, updated, "utf-8");

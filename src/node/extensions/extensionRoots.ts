@@ -49,11 +49,7 @@ interface ExtensionRootsProviderOptions {
 export function createExtensionRootsProvider(options: ExtensionRootsProviderOptions) {
   const resolvedBundledRoot = (() => {
     try {
-      const resolved = detectBundledExtensionRoot();
-      if (resolved.mode === "dev") {
-        return { ...resolved, path: path.join(process.cwd(), "build", "extensions") };
-      }
-      return resolved;
+      return detectBundledExtensionRoot();
     } catch {
       return null;
     }

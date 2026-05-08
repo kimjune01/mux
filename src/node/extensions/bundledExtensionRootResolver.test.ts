@@ -22,7 +22,7 @@ async function pathExists(p: string): Promise<boolean> {
 }
 
 describe("resolveBundledExtensionRoot — pure resolution", () => {
-  test("dev mode resolves to <repoRoot>/packages", () => {
+  test("dev mode resolves to <repoRoot>/build/extensions", () => {
     const result = resolveBundledExtensionRoot({
       isPackagedElectron: false,
       repoRoot: "/repo",
@@ -76,11 +76,19 @@ describe("resolveBundledExtensionRoot — dev fixture filesystem", () => {
     fs.rmSync(tempDir, { recursive: true, force: true });
   });
 
-  test("returns a path that exists when the repo's packages/ dir exists", async () => {
-    const packagesDir = path.join(tempDir, "packages");
-    await mkdir(packagesDir, { recursive: true });
-    const demoDir = path.join(packagesDir, "mux-extension-platform-demo");
+  test("returns a path that exists when build/extensions is assembled", async () => {
+    const extensionsDir = path.join(tempDir, "build", "extensions");
+    const demoDir = path.join(
+      extensionsDir,
+      "node_modules",
+      "@coder",
+      "mux-extension-platform-demo"
+    );
     await mkdir(demoDir, { recursive: true });
+    await writeFile(
+      path.join(extensionsDir, "package.json"),
+      JSON.stringify({ dependencies: { "@coder/mux-extension-platform-demo": "0.0.1" } })
+    );
     await writeFile(
       path.join(demoDir, "package.json"),
       JSON.stringify({ name: "@coder/mux-extension-platform-demo", version: "0.0.1" })
@@ -92,21 +100,29 @@ describe("resolveBundledExtensionRoot — dev fixture filesystem", () => {
       resourcesPath: undefined,
     });
 
-    expect(result.path).toBe(packagesDir);
+    expect(result.path).toBe(extensionsDir);
     expect(await pathExists(result.path)).toBe(true);
     expect(
-      await pathExists(path.join(result.path, "mux-extension-platform-demo", "package.json"))
+      await pathExists(
+        path.join(
+          result.path,
+          "node_modules",
+          "@coder",
+          "mux-extension-platform-demo",
+          "package.json"
+        )
+      )
     ).toBe(true);
   });
 
-  test("returns the path even when packages/ does not exist (caller decides how to handle)", async () => {
+  test("returns the path even when build/extensions does not exist (caller decides how to handle)", async () => {
     const result = resolveBundledExtensionRoot({
       isPackagedElectron: false,
       repoRoot: tempDir,
       resourcesPath: undefined,
     });
 
-    expect(result.path).toBe(path.join(tempDir, "packages"));
+    expect(result.path).toBe(path.join(tempDir, "build", "extensions"));
     expect(await pathExists(result.path)).toBe(false);
   });
 });
@@ -166,9 +182,17 @@ describe("resolveBundledExtensionRoot — packaged fixture filesystem", () => {
 });
 
 describe("detectBundledExtensionRoot — process-driven detection", () => {
-  test("under bun (no electron), resolves dev-mode path off process.cwd()", () => {
-    const result = detectBundledExtensionRoot();
-    expect(result.mode).toBe("dev");
-    expect(result.path).toBe(path.join(process.cwd(), BUNDLED_EXTENSIONS_DEV_SUBDIR));
+  test("under bun (no electron), resolves dev-mode path off the module location", () => {
+    const originalCwd = process.cwd();
+    const tempCwd = fs.mkdtempSync(path.join(os.tmpdir(), "mux-bundled-resolver-cwd-"));
+    try {
+      process.chdir(tempCwd);
+      const result = detectBundledExtensionRoot();
+      expect(result.mode).toBe("dev");
+      expect(result.path).toBe(path.join(originalCwd, BUNDLED_EXTENSIONS_DEV_SUBDIR));
+    } finally {
+      process.chdir(originalCwd);
+      fs.rmSync(tempCwd, { recursive: true, force: true });
+    }
   });
 });
