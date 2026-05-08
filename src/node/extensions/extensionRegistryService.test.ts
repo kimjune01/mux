@@ -175,6 +175,104 @@ describe("ExtensionRegistry — basic snapshot lifecycle", () => {
     }
   });
 
+  test("reload surfaces malformed global extension state diagnostics on the user-global root", async () => {
+    const root: ExtensionRootDescriptor = {
+      rootId: "user-global",
+      kind: "user-global",
+      path: "/fake/user-global",
+    };
+    const env = await createTestExtensionRegistry({
+      roots: () => [root],
+      discoverFn: stubDiscoverFn(({ roots }) => [
+        makeRoot(roots[0], [
+          makeExtension({
+            extensionId: "author.skill",
+            rootId: root.rootId,
+            rootKind: root.kind,
+            packageName: "@author/skill",
+            contributions: [{ type: "skills", id: "demo" }],
+          }),
+        ]),
+      ]),
+      now: () => FROZEN_NOW,
+    });
+    try {
+      await fsp.writeFile(
+        path.join(env.tempDir, "config.json"),
+        JSON.stringify({
+          extensions: {
+            schemaVersion: 1,
+            extensions: { "author.skill": { enabled: "broken" } },
+          },
+        }),
+        "utf-8"
+      );
+
+      await env.registry.reload();
+
+      const diagnostic = env.registry
+        .getSnapshot()
+        ?.roots[0].diagnostics.find((d) => d.code === "extension.state.record.invalid");
+      expect(diagnostic).toMatchObject({
+        rootId: root.rootId,
+        extensionId: "author.skill",
+      });
+    } finally {
+      await env.cleanup();
+    }
+  });
+
+  test("reload surfaces malformed project-local extension state diagnostics on the project root", async () => {
+    const projectPath = await fsp.mkdtemp(path.join(os.tmpdir(), "mux-ext-state-diag-project-"));
+    const root: ExtensionRootDescriptor = {
+      rootId: `project-local:${projectPath}`,
+      kind: "project-local",
+      path: projectPath,
+      trusted: true,
+    };
+    const env = await createTestExtensionRegistry({
+      roots: () => [root],
+      discoverFn: stubDiscoverFn(({ roots }) => [
+        makeRoot(roots[0], [
+          makeExtension({
+            extensionId: "author.skill",
+            rootId: root.rootId,
+            rootKind: root.kind,
+            packageName: "@author/skill",
+            contributions: [{ type: "skills", id: "demo" }],
+          }),
+        ]),
+      ]),
+      now: () => FROZEN_NOW,
+    });
+    try {
+      const stateFilePath = env.projectState.filePathFor(projectPath);
+      await fsp.mkdir(path.dirname(stateFilePath), { recursive: true });
+      await fsp.writeFile(
+        stateFilePath,
+        JSON.stringify({
+          schemaVersion: 1,
+          rootTrusted: true,
+          extensions: { "author.skill": { enabled: "broken" } },
+        }),
+        "utf-8"
+      );
+
+      await env.registry.reload();
+
+      const diagnostic = env.registry
+        .getSnapshot()
+        ?.roots[0].diagnostics.find((d) => d.code === "extension.state.record.invalid");
+      expect(diagnostic).toMatchObject({
+        rootId: root.rootId,
+        extensionId: "author.skill",
+      });
+    } finally {
+      await env.cleanup();
+      await fsp.rm(projectPath, { recursive: true, force: true });
+    }
+  });
+
   test("getContributions() returns [] before reload()", () => {
     expect(env.registry.getContributions("skills")).toEqual([]);
   });

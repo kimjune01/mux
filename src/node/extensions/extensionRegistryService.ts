@@ -150,6 +150,7 @@ interface PreloadedState {
   globalState: NormalizedGlobalExtensionState;
   projectStates: Map<string, NormalizedProjectExtensionState>;
   rootIdToProjectPath: Map<string, string>;
+  stateDiagnosticsByRootId: Map<string, ExtensionDiagnostic[]>;
   stateLookup: DiscoveryStateLookup;
 }
 
@@ -479,16 +480,29 @@ export class ExtensionRegistry {
   }
 
   private async preloadState(roots: readonly ExtensionRootDescriptor[]): Promise<PreloadedState> {
-    const globalState = this.options.globalState.load().state;
+    const globalResult = this.options.globalState.load();
+    const globalState = globalResult.state;
     const projectStates = new Map<string, NormalizedProjectExtensionState>();
     const rootIdToProjectPath = new Map<string, string>();
+    const stateDiagnosticsByRootId = new Map<string, ExtensionDiagnostic[]>();
+    for (const root of roots) {
+      if (root.kind !== "user-global") continue;
+      stateDiagnosticsByRootId.set(
+        root.rootId,
+        globalResult.diagnostics.map((diagnostic) => ({ ...diagnostic, rootId: root.rootId }))
+      );
+    }
     for (const root of roots) {
       if (root.kind !== "project-local") continue;
       const projectPath = projectPathFromProjectLocalRoot(root);
       rootIdToProjectPath.set(root.rootId, projectPath);
       if (!projectStates.has(projectPath)) {
-        const ps = (await this.options.projectState.load(projectPath)).state;
-        projectStates.set(projectPath, ps);
+        const result = await this.options.projectState.load(projectPath);
+        projectStates.set(projectPath, result.state);
+        stateDiagnosticsByRootId.set(
+          root.rootId,
+          result.diagnostics.map((diagnostic) => ({ ...diagnostic, rootId: root.rootId }))
+        );
       }
     }
 
@@ -507,7 +521,13 @@ export class ExtensionRegistry {
       getGrantRecord: (ctx) => recordFor(ctx)?.grant,
     };
 
-    return { globalState, projectStates, rootIdToProjectPath, stateLookup };
+    return {
+      globalState,
+      projectStates,
+      rootIdToProjectPath,
+      stateDiagnosticsByRootId,
+      stateLookup,
+    };
   }
 
   private composeSnapshot(
@@ -520,7 +540,13 @@ export class ExtensionRegistry {
     const descriptors: InspectionDescriptor[] = [];
     const liveExtensionKeys = new Set<string>();
 
-    for (const root of discovery.roots) {
+    const rootsWithStateDiagnostics = discovery.roots.map((root) => {
+      const diagnostics = preloaded.stateDiagnosticsByRootId.get(root.rootId) ?? [];
+      if (diagnostics.length === 0) return root;
+      return { ...root, diagnostics: [...root.diagnostics, ...diagnostics] };
+    });
+
+    for (const root of rootsWithStateDiagnostics) {
       for (const ext of root.extensions) {
         liveExtensionKeys.add(staleRecordKey(root.rootId, root.kind, ext.extensionId));
         const grant = lookupGrant(ext, root.rootId, preloaded);
@@ -615,7 +641,7 @@ export class ExtensionRegistry {
 
     return {
       generatedAt: now,
-      roots: discovery.roots,
+      roots: rootsWithStateDiagnostics,
       availableContributions: conflict.availableContributions,
       resolverDiagnostics: conflict.diagnostics,
       descriptors,
