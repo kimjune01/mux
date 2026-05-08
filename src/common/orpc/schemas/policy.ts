@@ -78,7 +78,7 @@ export const PolicyFileSchema = z
     // on managed clients; undefined defers to the local experiment.
     extensionPlatform: z.boolean().optional(),
   })
-  .strict();
+  .passthrough();
 export type PolicyFile = z.infer<typeof PolicyFileSchema>;
 
 export const PolicyStatusSchema = z
