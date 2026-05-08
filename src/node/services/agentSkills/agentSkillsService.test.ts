@@ -631,6 +631,43 @@ Body content from extension
     expect(resolved.package.body).toContain("Body content from extension");
   });
 
+  test("readAgentSkill synthesizes frontmatter for manifest-backed extension bodies", async () => {
+    using project = new DisposableTempDir("agent-skills-project");
+    using global = new DisposableTempDir("agent-skills-global");
+    using extPkg = new DisposableTempDir("agent-skills-ext");
+
+    const roots = {
+      projectRoot: path.join(project.path, ".mux", "skills"),
+      globalRoot: global.path,
+    };
+    const bodyPath = path.join(extPkg.path, "SKILL.md");
+    await fs.writeFile(bodyPath, "Plain manifest-backed body", "utf-8");
+
+    const runtime = new LocalRuntime(project.path);
+    const name = SkillNameSchema.parse("mux-extensions");
+    const resolved = await readAgentSkill(runtime, project.path, name, {
+      roots,
+      extensionSkills: [
+        {
+          name,
+          displayName: "Mux Extensions",
+          description: "Demo extension skill",
+          advertise: true,
+          bodyAbsolutePath: bodyPath,
+          extensionId: "mux.platformdemo",
+        },
+      ],
+    });
+
+    expect(resolved.package.scope).toBe("extension");
+    expect(resolved.package.frontmatter).toMatchObject({
+      name: "mux-extensions",
+      description: "Demo extension skill",
+      advertise: true,
+    });
+    expect(resolved.package.body).toBe("Plain manifest-backed body");
+  });
+
   test("readAgentSkill falls back when an extension skill body disappears", async () => {
     using project = new DisposableTempDir("agent-skills-project");
     using global = new DisposableTempDir("agent-skills-global");

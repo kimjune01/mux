@@ -702,11 +702,23 @@ export async function readAgentSkill(
         throw new Error(sizeValidation.error);
       }
       const content = await fs.readFile(extensionSkill.bodyAbsolutePath, "utf8");
-      const parsed = parseSkillMarkdown({
-        content,
-        byteSize: stat.size,
-        directoryName: name,
-      });
+      const parsed = content.startsWith("---")
+        ? parseSkillMarkdown({
+            content,
+            byteSize: stat.size,
+            directoryName: name,
+          })
+        : {
+            frontmatter: {
+              name,
+              description:
+                extensionSkill.description.trim() ||
+                extensionSkill.displayName.trim() ||
+                extensionSkill.name,
+              advertise: extensionSkill.advertise,
+            },
+            body: content,
+          };
       const pkg: AgentSkillPackage = {
         scope: "extension",
         directoryName: name,
