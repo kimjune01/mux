@@ -312,6 +312,42 @@ describe("ExtensionRegistry — bundled policy auto-grant", () => {
     expect(perms?.pendingNew).toEqual([]);
   });
 
+  test("bundled extensions ignore user-global state records with the same identity", async () => {
+    const extensionId = "author.skill";
+    const bundledRoot: ExtensionRootDescriptor = {
+      rootId: "bundled",
+      kind: "bundled",
+      path: "/fake/bundled",
+    };
+    const env = await createTestExtensionRegistry({
+      roots: () => [bundledRoot],
+      discoverFn: () => ({
+        generatedAt: FROZEN_NOW,
+        roots: [
+          makeRoot(bundledRoot, [
+            makeExtension({
+              extensionId,
+              rootId: bundledRoot.rootId,
+              rootKind: bundledRoot.kind,
+              packageName: "@coder/bundled-skill",
+              contributions: [{ type: "skills", id: "demo" }],
+            }),
+          ]),
+        ],
+      }),
+      now: () => FROZEN_NOW,
+    });
+    try {
+      await env.globalState.setEnabled(extensionId, false);
+      await env.registry.reload();
+
+      expect(env.registry.getSnapshot()?.roots[0].extensions[0].enabled).toBe(true);
+      expect(env.registry.getContributions("skills")).toHaveLength(1);
+    } finally {
+      await env.cleanup();
+    }
+  });
+
   test("getSkillSources returns absolute body paths for available skill contributions", async () => {
     await env.registry.reload();
     const sources = env.registry.getSkillSources();

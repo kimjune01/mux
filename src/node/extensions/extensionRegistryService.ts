@@ -477,6 +477,7 @@ export class ExtensionRegistry {
         if (!projectPath) return undefined;
         return projectStates.get(projectPath)?.extensions[ctx.extensionId];
       }
+      if (ctx.rootKind === "bundled") return undefined;
       return globalState.extensions[ctx.extensionId];
     };
 
