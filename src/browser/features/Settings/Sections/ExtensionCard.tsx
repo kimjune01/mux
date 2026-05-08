@@ -8,7 +8,6 @@ import {
   ChevronRight,
   Copy,
   Eye,
-  FolderOpen,
   Info,
   Loader2,
   Lock,
@@ -21,7 +20,6 @@ import type { z } from "zod";
 
 import { Button } from "@/browser/components/Button/Button";
 import { useCopyToClipboard } from "@/browser/hooks/useCopyToClipboard";
-import { isDesktopMode } from "@/browser/hooks/useDesktopTitlebar";
 import type * as extensionRegistrySchemas from "@/common/orpc/schemas/extensionRegistry";
 
 type DiscoveredExtension = z.infer<typeof extensionRegistrySchemas.DiscoveredExtensionSchema>;
@@ -62,6 +60,12 @@ const BLOCKING_CODES = new Set([
   "extension.identity.invalid",
   "extension.identity.reserved",
 ]);
+
+export function getExtensionCardTestId(
+  extension: Pick<DiscoveredExtension, "rootId" | "extensionId">
+): string {
+  return `extension-card-${encodeURIComponent(extension.rootId)}-${encodeURIComponent(extension.extensionId)}`;
+}
 
 interface ComputeStatusInput {
   extension: DiscoveredExtension;
@@ -488,7 +492,6 @@ export const ExtensionCard: React.FC<ExtensionCardProps> = ({
   const [localExpanded, setLocalExpanded] = useState(false);
   const expanded = localExpanded || forceExpanded === true;
   const [busy, setBusy] = useState(false);
-  const desktop = isDesktopMode();
   const { copied: pathCopied, copyToClipboard } = useCopyToClipboard();
 
   const status = useMemo(
@@ -550,7 +553,7 @@ export const ExtensionCard: React.FC<ExtensionCardProps> = ({
       className={`border-border-medium bg-background-secondary overflow-hidden rounded-md border ${
         focused ? "ring-accent ring-2 ring-offset-1" : ""
       }`}
-      data-testid={`extension-card-${extension.extensionId}`}
+      data-testid={getExtensionCardTestId(extension)}
       data-focused={focused ? "true" : undefined}
     >
       <button
@@ -625,16 +628,10 @@ export const ExtensionCard: React.FC<ExtensionCardProps> = ({
               variant="outline"
               size="sm"
               onClick={() => void copyToClipboard(extension.packagePath)}
-              aria-label={desktop ? "Reveal package in file manager" : "Copy package path"}
+              aria-label="Copy package path"
             >
-              {desktop ? <FolderOpen className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-              {desktop
-                ? pathCopied
-                  ? "Path copied"
-                  : "Reveal in file manager"
-                : pathCopied
-                  ? "Path copied"
-                  : "Copy path"}
+              <Copy className="h-3.5 w-3.5" />
+              {pathCopied ? "Path copied" : "Copy path"}
             </Button>
 
             <Button

@@ -44,6 +44,7 @@ void mock.module("@/browser/contexts/API", () => ({
 }));
 
 import { ExtensionsSection } from "./ExtensionsSection";
+import { getExtensionCardTestId } from "./ExtensionCard";
 import { __setExtensionDiagnosticsLogSink } from "./extensionDiagnostics";
 
 function neverIterator(): AsyncIterable<void> {
@@ -526,9 +527,60 @@ describe("ExtensionsSection", () => {
 
     fireEvent.keyDown(window, { key: "j" });
     await waitFor(() => {
+      expect(view.getByTestId(getExtensionCardTestId(ext)).getAttribute("data-focused")).toBe(
+        "true"
+      );
+    });
+  });
+
+  test("J focuses duplicate extension IDs one card at a time", async () => {
+    const first = makeExtension({
+      rootId: "bundled-root",
+      rootKind: "bundled",
+      packageName: "bundled-demo-extension",
+    });
+    const second = makeExtension({
+      rootId: "user-root",
+      rootKind: "user-global",
+      packageName: "user-demo-extension",
+    });
+    const snapshot = makeSnapshot([
+      makeRoot({
+        rootId: "bundled-root",
+        kind: "bundled",
+        rootExists: true,
+        extensions: [first],
+      }),
+      makeRoot({
+        rootId: "user-root",
+        kind: "user-global",
+        rootExists: true,
+        extensions: [second],
+      }),
+    ]);
+    setApi(snapshot);
+
+    const view = renderSection();
+    await waitFor(() => expect(view.getAllByText("Demo Extension")).toHaveLength(2));
+
+    fireEvent.keyDown(window, { key: "j" });
+    await waitFor(() => {
+      expect(view.getByTestId(getExtensionCardTestId(first)).getAttribute("data-focused")).toBe(
+        "true"
+      );
       expect(
-        view.getByTestId(`extension-card-${ext.extensionId}`).getAttribute("data-focused")
-      ).toBe("true");
+        view.getByTestId(getExtensionCardTestId(second)).getAttribute("data-focused")
+      ).toBeNull();
+    });
+
+    fireEvent.keyDown(window, { key: "j" });
+    await waitFor(() => {
+      expect(
+        view.getByTestId(getExtensionCardTestId(first)).getAttribute("data-focused")
+      ).toBeNull();
+      expect(view.getByTestId(getExtensionCardTestId(second)).getAttribute("data-focused")).toBe(
+        "true"
+      );
     });
   });
 
@@ -550,9 +602,9 @@ describe("ExtensionsSection", () => {
 
     fireEvent.keyDown(window, { key: "j" });
     await waitFor(() =>
-      expect(
-        view.getByTestId(`extension-card-${ext.extensionId}`).getAttribute("data-focused")
-      ).toBe("true")
+      expect(view.getByTestId(getExtensionCardTestId(ext)).getAttribute("data-focused")).toBe(
+        "true"
+      )
     );
     expect(view.queryByText(/Identity/i)).toBeNull();
     fireEvent.keyDown(window, { key: "Enter" });
@@ -576,9 +628,9 @@ describe("ExtensionsSection", () => {
     await waitFor(() => view.getByText("Demo Extension"));
     fireEvent.keyDown(window, { key: "j" });
     await waitFor(() =>
-      expect(
-        view.getByTestId(`extension-card-${ext.extensionId}`).getAttribute("data-focused")
-      ).toBe("true")
+      expect(view.getByTestId(getExtensionCardTestId(ext)).getAttribute("data-focused")).toBe(
+        "true"
+      )
     );
     fireEvent.keyDown(window, { key: "e" });
     await waitFor(() => {

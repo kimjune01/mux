@@ -8,7 +8,6 @@ import {
   type CommandAction,
   type CommandSource,
 } from "@/browser/contexts/CommandRegistryContext";
-import { isDesktopMode } from "@/browser/hooks/useDesktopTitlebar";
 import { CommandIds } from "@/browser/utils/commandIds";
 import { COMMAND_SECTIONS } from "@/browser/utils/commands/sources";
 import type * as extensionRegistrySchemas from "@/common/orpc/schemas/extensionRegistry";
@@ -52,14 +51,12 @@ interface BuildCommandsParams {
   api: APIClient | null;
   snapshot: RegistrySnapshot | null;
   onOpenSettings: (section?: string) => void;
-  desktop: boolean;
 }
 
 export function buildExtensionsPaletteCommands({
   api,
   snapshot,
   onOpenSettings,
-  desktop,
 }: BuildCommandsParams): CommandAction[] {
   const roots = resolveRoots(snapshot);
   const list: CommandAction[] = [];
@@ -110,10 +107,10 @@ export function buildExtensionsPaletteCommands({
 
   list.push({
     id: CommandIds.extensionsShowRootPath(),
-    title: desktop ? "Show Extensions Root in File Manager" : "Copy Extensions Root Path",
+    title: "Copy Extensions Root Path",
     subtitle: roots.primaryPath ?? undefined,
     section: COMMAND_SECTIONS.SETTINGS,
-    keywords: ["extension", "extensions", "root", "path", "show", "copy", "clipboard"],
+    keywords: ["extension", "extensions", "root", "path", "copy", "clipboard"],
     enabled: () => roots.primaryPath != null,
     run: async () => {
       const path = roots.primaryPath;
@@ -187,7 +184,6 @@ export function useExtensionsPaletteSource(
         api,
         snapshot: snapshotRef.current,
         onOpenSettings: cb,
-        desktop: isDesktopMode(),
       });
     };
     return registerSource(source);

@@ -51,7 +51,6 @@ describe("buildExtensionsPaletteCommands", () => {
       api: null,
       snapshot: null,
       onOpenSettings: () => undefined,
-      desktop: true,
     });
     const ids = visibleIds(cmds);
     expect(ids).toContain(CommandIds.extensionsOpenSettings());
@@ -68,7 +67,6 @@ describe("buildExtensionsPaletteCommands", () => {
           api: fakeApi,
           snapshot: presentRoots,
           onOpenSettings: () => undefined,
-          desktop: true,
         })
       )
     ).not.toContain(CommandIds.extensionsInitializeUserRoot());
@@ -82,7 +80,6 @@ describe("buildExtensionsPaletteCommands", () => {
           api: fakeApi,
           snapshot: missing,
           onOpenSettings: () => undefined,
-          desktop: true,
         })
       )
     ).toContain(CommandIds.extensionsInitializeUserRoot());
@@ -102,7 +99,6 @@ describe("buildExtensionsPaletteCommands", () => {
       api,
       snapshot: missing,
       onOpenSettings: () => undefined,
-      desktop: true,
     }).find((c) => c.id === CommandIds.extensionsInitializeUserRoot());
 
     await command?.run();
@@ -128,7 +124,6 @@ describe("buildExtensionsPaletteCommands", () => {
           api: fakeApi,
           snapshot: noDrift,
           onOpenSettings: () => undefined,
-          desktop: true,
         })
       )
     ).not.toContain(CommandIds.extensionsReviewPending());
@@ -150,30 +145,29 @@ describe("buildExtensionsPaletteCommands", () => {
           api: fakeApi,
           snapshot: withDrift,
           onOpenSettings: () => undefined,
-          desktop: true,
         })
       )
     ).toContain(CommandIds.extensionsReviewPending());
   });
 
-  test("Show Root path label flips between desktop and dev-server modes", () => {
+  test("root path command copies the primary path", async () => {
+    const writeText = mock(() => Promise.resolve());
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    });
     const snapshot = makeSnapshot({
       roots: [makeRoot({ kind: "user-global", path: "/u/.mux/extensions" })],
     });
-    const desktop = buildExtensionsPaletteCommands({
+    const command = buildExtensionsPaletteCommands({
       api: fakeApi,
       snapshot,
       onOpenSettings: () => undefined,
-      desktop: true,
-    }).find((c) => c.id === CommandIds.extensionsShowRootPath());
-    const browser = buildExtensionsPaletteCommands({
-      api: fakeApi,
-      snapshot,
-      onOpenSettings: () => undefined,
-      desktop: false,
     }).find((c) => c.id === CommandIds.extensionsShowRootPath());
 
-    expect(desktop?.title).toBe("Show Extensions Root in File Manager");
-    expect(browser?.title).toBe("Copy Extensions Root Path");
+    if (!command) throw new Error("Expected root path command");
+    await command.run();
+
+    expect(writeText).toHaveBeenCalledWith("/u/.mux/extensions");
   });
 });

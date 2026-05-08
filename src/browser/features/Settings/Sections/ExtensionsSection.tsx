@@ -4,7 +4,6 @@ import {
   ChevronDown,
   ChevronRight,
   Copy,
-  FolderOpen,
   Info,
   Keyboard,
   Loader2,
@@ -21,7 +20,6 @@ import type { z } from "zod";
 import { Button } from "@/browser/components/Button/Button";
 import { useAPI } from "@/browser/contexts/API";
 import { useCopyToClipboard } from "@/browser/hooks/useCopyToClipboard";
-import { isDesktopMode } from "@/browser/hooks/useDesktopTitlebar";
 import { stopKeyboardPropagation } from "@/browser/utils/events";
 import {
   formatKeybind,
@@ -33,7 +31,7 @@ import { extensionPermissionKey } from "@/common/extensions/extensionPermissionK
 import type * as extensionRegistrySchemas from "@/common/orpc/schemas/extensionRegistry";
 import { ConsentShortcutModal } from "./ConsentShortcutModal";
 import { DestructiveConfirmDialog } from "./DestructiveConfirmDialog";
-import { ExtensionCard, StaleRecordCard } from "./ExtensionCard";
+import { ExtensionCard, getExtensionCardTestId, StaleRecordCard } from "./ExtensionCard";
 import { ExtensionsCheatSheetModal } from "./ExtensionsCheatSheetModal";
 import { logSnapshotDiagnostics, rootSubsectionDiagnostics } from "./extensionDiagnostics";
 
@@ -96,6 +94,10 @@ function findRoot(snapshot: RegistrySnapshot | null, kind: RootKind): RootDiscov
   return snapshot.roots.find((r) => r.kind === kind) ?? null;
 }
 
+function extensionCardKey(extension: Pick<DiscoveredExtension, "rootId" | "extensionId">): string {
+  return extensionPermissionKey(extension.rootId, extension.extensionId);
+}
+
 function getRootSections(
   snapshot: RegistrySnapshot | null
 ): Array<{ key: string; kind: RootKind; root: RootDiscoveryResult | null }> {
@@ -134,8 +136,8 @@ interface RootSubsectionProps extends ExtensionActionHandlers {
   isInitializing: boolean;
   permissions: Record<string, CalculatePermissionsResult | undefined>;
   resolverDiagnostics: readonly ExtensionDiagnostic[];
-  expandedExtensionId: string | null;
-  focusedExtensionId: string | null;
+  expandedExtensionKey: string | null;
+  focusedExtensionKey: string | null;
   onReloadRoot: (rootId?: string) => void;
   onInitializeUserRoot: () => void;
   onTrustRoot: (rootId: string) => void;
@@ -148,8 +150,8 @@ const RootSubsection: React.FC<RootSubsectionProps> = ({
   isInitializing,
   permissions,
   resolverDiagnostics,
-  expandedExtensionId,
-  focusedExtensionId,
+  expandedExtensionKey,
+  focusedExtensionKey,
   onReloadRoot,
   onInitializeUserRoot,
   onTrustRoot,
@@ -281,8 +283,8 @@ const RootSubsection: React.FC<RootSubsectionProps> = ({
                     null
                   }
                   inspectionOnly={inspectionOnly}
-                  forceExpanded={expandedExtensionId === ext.extensionId}
-                  focused={focusedExtensionId === ext.extensionId}
+                  forceExpanded={expandedExtensionKey === extensionCardKey(ext)}
+                  focused={focusedExtensionKey === extensionCardKey(ext)}
                   onReload={onReload}
                   onEnable={onEnable}
                   onDisable={onDisable}
@@ -474,7 +476,6 @@ type DestructiveAction =
 
 export const ExtensionsSection: React.FC = () => {
   const { api } = useAPI();
-  const desktop = isDesktopMode();
   const { copied, copyToClipboard } = useCopyToClipboard();
   const [snapshot, setSnapshot] = useState<RegistrySnapshot | null>(null);
   const [isReloading, setIsReloading] = useState(false);
@@ -482,11 +483,9 @@ export const ExtensionsSection: React.FC = () => {
   const [actionError, setActionError] = useState<string | null>(null);
   const [consentTarget, setConsentTarget] = useState<ConsentTarget | null>(null);
   const [destructiveAction, setDestructiveAction] = useState<DestructiveAction | null>(null);
-  // Tracks the extension auto-expanded after the user clicks "Review
-  // individually" in the Consent Shortcut Modal. Cleared when the section
-  // refreshes (e.g., next snapshot).
-  const [expandedExtensionId, setExpandedExtensionId] = useState<string | null>(null);
-  const [focusedExtensionId, setFocusedExtensionId] = useState<string | null>(null);
+  // Root-scoped keys keep conflicted duplicate extension IDs independently navigable.
+  const [expandedExtensionKey, setExpandedExtensionKey] = useState<string | null>(null);
+  const [focusedExtensionKey, setFocusedExtensionKey] = useState<string | null>(null);
   const [cheatSheetOpen, setCheatSheetOpen] = useState(false);
   const sectionRef = useRef<HTMLDivElement | null>(null);
 
@@ -745,7 +744,7 @@ export const ExtensionsSection: React.FC = () => {
 
   const handleConsentReviewIndividually = useCallback(() => {
     if (!consentTarget) return;
-    setExpandedExtensionId(consentTarget.extension.extensionId);
+    setExpandedExtensionKey(extensionCardKey(consentTarget.extension));
     setConsentTarget(null);
   }, [consentTarget]);
 
@@ -812,23 +811,29 @@ export const ExtensionsSection: React.FC = () => {
       if (matchesKeybind(e, KEYBINDS.EXTENSIONS_NAVIGATE_NEXT)) {
         e.preventDefault();
         stopKeyboardPropagation(e);
-        const idx = orderedExtensions.findIndex((ext) => ext.extensionId === focusedExtensionId);
+        const idx = orderedExtensions.findIndex(
+          (ext) => extensionCardKey(ext) === focusedExtensionKey
+        );
         const next =
           orderedExtensions[Math.min(idx + 1, orderedExtensions.length - 1)] ??
           orderedExtensions[0];
-        if (next) setFocusedExtensionId(next.extensionId);
+        if (next) setFocusedExtensionKey(extensionCardKey(next));
         return;
       }
       if (matchesKeybind(e, KEYBINDS.EXTENSIONS_NAVIGATE_PREV)) {
         e.preventDefault();
         stopKeyboardPropagation(e);
-        const idx = orderedExtensions.findIndex((ext) => ext.extensionId === focusedExtensionId);
+        const idx = orderedExtensions.findIndex(
+          (ext) => extensionCardKey(ext) === focusedExtensionKey
+        );
         const prev = orderedExtensions[Math.max(idx - 1, 0)] ?? orderedExtensions[0];
-        if (prev) setFocusedExtensionId(prev.extensionId);
+        if (prev) setFocusedExtensionKey(extensionCardKey(prev));
         return;
       }
-      if (!focusedExtensionId) return;
-      const focused = orderedExtensions.find((ext) => ext.extensionId === focusedExtensionId);
+      if (!focusedExtensionKey) return;
+      const focused = orderedExtensions.find(
+        (ext) => extensionCardKey(ext) === focusedExtensionKey
+      );
       if (!focused) return;
 
       if (
@@ -837,9 +842,8 @@ export const ExtensionsSection: React.FC = () => {
       ) {
         e.preventDefault();
         stopKeyboardPropagation(e);
-        setExpandedExtensionId((current) =>
-          current === focused.extensionId ? null : focused.extensionId
-        );
+        const focusedKey = extensionCardKey(focused);
+        setExpandedExtensionKey((current) => (current === focusedKey ? null : focusedKey));
         return;
       }
       if (matchesKeybind(e, KEYBINDS.EXTENSIONS_TOGGLE_ENABLE)) {
@@ -859,11 +863,11 @@ export const ExtensionsSection: React.FC = () => {
         e.preventDefault();
         stopKeyboardPropagation(e);
         // Force-expand so the diagnostics block is visible, then scroll the
-        // focused card into view. Section uses `expandedExtensionId` as the
+        // focused card into view. Section uses `expandedExtensionKey` as the
         // single force-expand slot so other expansions stay user-driven.
-        setExpandedExtensionId(focused.extensionId);
+        setExpandedExtensionKey(extensionCardKey(focused));
         const el = sectionRef.current?.querySelector(
-          `[data-testid="extension-card-${focused.extensionId}"]`
+          `[data-testid="${getExtensionCardTestId(focused)}"]`
         );
         el?.scrollIntoView({ behavior: "smooth", block: "nearest" });
         return;
@@ -876,7 +880,7 @@ export const ExtensionsSection: React.FC = () => {
     cheatSheetOpen,
     consentTarget,
     destructiveAction,
-    focusedExtensionId,
+    focusedExtensionKey,
     handleEnableExtension,
     handleQuickSetup,
     handleReload,
@@ -887,14 +891,16 @@ export const ExtensionsSection: React.FC = () => {
 
   // Auto-scroll the newly focused card into view (J/K navigation).
   useEffect(() => {
-    if (!focusedExtensionId) return;
+    if (!focusedExtensionKey) return;
+    const focused = orderedExtensions.find((ext) => extensionCardKey(ext) === focusedExtensionKey);
+    if (!focused) return;
     const el = sectionRef.current?.querySelector(
-      `[data-testid="extension-card-${focusedExtensionId}"]`
+      `[data-testid="${getExtensionCardTestId(focused)}"]`
     );
     el?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  }, [focusedExtensionId]);
+  }, [focusedExtensionKey, orderedExtensions]);
 
-  // Resolve the root path the action row's "Show / Copy" button targets.
+  // Resolve the root path the action row's copy button targets.
   // Prefer user-global; fall back to bundled then project-local.
   const primaryRootPath =
     userGlobalRoot?.path ??
@@ -978,18 +984,10 @@ export const ExtensionsSection: React.FC = () => {
           size="sm"
           onClick={() => void copyToClipboard(primaryRootPath)}
           disabled={!primaryRootPath}
-          aria-label={
-            desktop ? "Show Extensions Root in File Manager" : "Copy Extensions Root Path"
-          }
+          aria-label="Copy Extensions Root Path"
         >
-          {desktop ? <FolderOpen className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-          {desktop
-            ? copied
-              ? "Path copied"
-              : "Show Extensions Root in File Manager"
-            : copied
-              ? "Path copied"
-              : "Copy Extensions Root Path"}
+          <Copy className="h-3.5 w-3.5" />
+          {copied ? "Path copied" : "Copy Extensions Root Path"}
         </Button>
 
         {driftPending && (
@@ -1032,8 +1030,8 @@ export const ExtensionsSection: React.FC = () => {
               isInitializing={isInitializing}
               permissions={snapshot?.permissions ?? {}}
               resolverDiagnostics={snapshot.resolverDiagnostics}
-              expandedExtensionId={expandedExtensionId}
-              focusedExtensionId={focusedExtensionId}
+              expandedExtensionKey={expandedExtensionKey}
+              focusedExtensionKey={focusedExtensionKey}
               onReloadRoot={(rootId) => void handleReload(rootId)}
               onInitializeUserRoot={() => void handleInitializeUserRoot()}
               onTrustRoot={(rootId) => void handleTrustRoot(rootId)}
