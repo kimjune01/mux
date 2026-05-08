@@ -492,6 +492,75 @@ describe("ExtensionRegistry — bundled policy auto-grant", () => {
     }
   });
 
+  test("getSkillSources prefers active project-local skill id over global skill id", async () => {
+    const projectPath = await fsp.mkdtemp(path.join(os.tmpdir(), "mux-ext-skills-project-id-"));
+    const projectRoot: ExtensionRootDescriptor = {
+      rootId: `project-local:${projectPath}`,
+      kind: "project-local",
+      path: projectPath,
+      trusted: true,
+    };
+    const userRoot: ExtensionRootDescriptor = {
+      rootId: "user-global",
+      kind: "user-global",
+      path: "/user",
+    };
+    const env = await createTestExtensionRegistry({
+      roots: () => [userRoot, projectRoot],
+      discoverFn: () => ({
+        generatedAt: FROZEN_NOW,
+        roots: [
+          makeRoot(userRoot, [
+            makeExtension({
+              extensionId: "publisher.global",
+              rootId: userRoot.rootId,
+              rootKind: userRoot.kind,
+              contributions: [
+                { type: "skills", id: "shared-skill", bodyRealPath: "/user/shared-skill.md" },
+              ],
+            }),
+          ]),
+          makeRoot(projectRoot, [
+            makeExtension({
+              extensionId: "publisher.project",
+              rootId: projectRoot.rootId,
+              rootKind: projectRoot.kind,
+              contributions: [
+                { type: "skills", id: "shared-skill", bodyRealPath: "/project/shared-skill.md" },
+              ],
+            }),
+          ]),
+        ],
+      }),
+      now: () => FROZEN_NOW,
+    });
+    try {
+      await env.globalState.setEnabled("publisher.global", true);
+      await env.projectState.setRootTrusted(projectRoot.path, true);
+      await env.projectState.setEnabled(projectRoot.path, "publisher.project", true);
+      await env.registry.reload();
+      await env.registry.setGrant(
+        { kind: "global", rootId: userRoot.rootId, rootKind: "user-global" },
+        "publisher.global",
+        {
+          ...SAMPLE_GRANT,
+          approvedDistributionIdentity: { name: "@author/publisher.global", version: "0.1.0" },
+        }
+      );
+      await env.registry.setGrant({ kind: "project-local", projectPath }, "publisher.project", {
+        ...SAMPLE_GRANT,
+        approvedDistributionIdentity: { name: "@author/publisher.project", version: "0.1.0" },
+      });
+
+      const sources = env.registry.getSkillSources(projectPath);
+      expect(sources).toHaveLength(1);
+      expect(sources[0]?.bodyAbsolutePath).toBe("/project/shared-skill.md");
+    } finally {
+      await env.cleanup();
+      await fsp.rm(projectPath, { recursive: true, force: true });
+    }
+  });
+
   test("getSkillSources keeps global skill when project-local copy is inactive", async () => {
     const projectPath = await fsp.mkdtemp(
       path.join(os.tmpdir(), "mux-ext-skills-inactive-project-")

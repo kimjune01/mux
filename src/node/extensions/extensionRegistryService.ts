@@ -215,7 +215,7 @@ export class ExtensionRegistry {
         .filter((c) => c.type === "skills")
         .map((c) => `${c.rootId}\0${c.extensionId}\0${c.id}`)
     );
-    const projectLocalExtensionIds = new Set<string>();
+    const projectLocalSkillIds = new Set<string>();
     if (projectPath) {
       for (const root of this.liveSnapshot.roots) {
         if (
@@ -232,7 +232,14 @@ export class ExtensionRegistry {
                 available.has(`${ext.rootId}\0${ext.extensionId}\0${contribution.id}`)
             )
           ) {
-            projectLocalExtensionIds.add(ext.extensionId);
+            for (const contribution of ext.contributions) {
+              if (
+                contribution.type === "skills" &&
+                available.has(`${ext.rootId}\0${ext.extensionId}\0${contribution.id}`)
+              ) {
+                projectLocalSkillIds.add(contribution.id);
+              }
+            }
           }
         }
       }
@@ -244,9 +251,9 @@ export class ExtensionRegistry {
       }
       const rootShadowedByProjectLocal = root.kind !== "project-local";
       for (const ext of root.extensions) {
-        if (rootShadowedByProjectLocal && projectLocalExtensionIds.has(ext.extensionId)) continue;
         for (const contribution of ext.contributions) {
           if (contribution.type !== "skills") continue;
+          if (rootShadowedByProjectLocal && projectLocalSkillIds.has(contribution.id)) continue;
           if (!available.has(`${ext.rootId}\0${ext.extensionId}\0${contribution.id}`)) continue;
           if (!contribution.bodyRealPath) continue;
           const manifestContribution = ext.manifest.contributions.find(
