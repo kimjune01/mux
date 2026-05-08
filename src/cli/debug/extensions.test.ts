@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { extensionPermissionKey } from "@/common/extensions/extensionPermissionKey";
+import { hashRequestedPermissions } from "@/common/extensions/permissionCalculator";
 import type { GrantRecord } from "@/common/extensions/globalExtensionState";
 import type { ValidatedManifest } from "@/common/extensions/manifestValidator";
 import type {
@@ -18,7 +19,7 @@ const FROZEN_NOW = 1_700_000_000_000;
 const SAMPLE_GRANT: GrantRecord = {
   grantedPermissions: ["skill.register"],
   approvedDistributionIdentity: { name: "@author/skill", version: "0.1.0" },
-  requestedPermissionsHash: "deadbeef",
+  requestedPermissionsHash: hashRequestedPermissions(["skill.register"]),
 };
 
 function makeManifest(
@@ -262,9 +263,9 @@ describe("debug extensions — formatSnapshotForDebug", () => {
       expect(out.snapshot!.roots).toHaveLength(1);
       expect(out.snapshot!.roots[0].rootId).toBe("user-global");
       expect(out.snapshot!.descriptors.every((d) => d.rootId === "user-global")).toBe(true);
-      expect(
-        out.snapshot!.availableContributions.every((c) => c.extensionId === "global.skill")
-      ).toBe(true);
+      expect(out.snapshot!.availableContributions.every((c) => c.rootId === "user-global")).toBe(
+        true
+      );
       expect(Object.keys(out.snapshot!.permissions)).toEqual([
         extensionPermissionKey("user-global", "global.skill"),
       ]);

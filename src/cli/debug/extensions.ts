@@ -71,11 +71,8 @@ export function formatSnapshotForDebug(
   const filtered: RegistrySnapshot = {
     generatedAt: snapshot.generatedAt,
     roots: matchedRoot ? [matchedRoot] : [],
-    // AvailableContribution carries rootKind but not rootId; intersect via the
-    // matched root's extension list so the filter answers "what's live for
-    // this rootId" rather than "what's live for any root of the same kind".
-    availableContributions: snapshot.availableContributions.filter((c) =>
-      matchedExtensionIds.has(c.extensionId)
+    availableContributions: snapshot.availableContributions.filter(
+      (c) => c.rootId === filterRootId
     ),
     // Resolver diagnostics that pin to a specific extension travel with that
     // extension; global-scope resolver diagnostics (no extensionId) are kept

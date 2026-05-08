@@ -578,6 +578,44 @@ describe("discoverExtensions — root isolation", () => {
     fs.rmSync(userTmp, { recursive: true, force: true });
   });
 
+  test("unreadable root becomes failed without dropping healthy roots", async () => {
+    const blockedRoot = bundledTmp;
+    const healthyRoot = userTmp;
+    await writeRootPackage(healthyRoot, { "@author/good": "0.1.0" });
+    await writePackage(path.join(healthyRoot, "node_modules", "@author", "good"), {
+      name: "@author/good",
+      mux: { manifestVersion: 1, id: "author.good", contributes: {} },
+    });
+
+    const realStat: (filePath: Parameters<typeof fsPromises.stat>[0]) => Promise<fs.Stats> =
+      fsPromises.stat;
+    const mockStat = (async (filePath: Parameters<typeof fsPromises.stat>[0]) => {
+      if (filePath.toString() === blockedRoot) {
+        const error = new Error("permission denied") as NodeJS.ErrnoException;
+        error.code = "EACCES";
+        return Promise.reject(error);
+      }
+      return realStat(filePath);
+    }) as typeof fsPromises.stat;
+    const statSpy = spyOn(fsPromises, "stat").mockImplementation(mockStat);
+
+    try {
+      const snapshot = await discoverExtensions({
+        roots: [
+          rootDescriptor({ rootId: "blocked", kind: "user-global", path: blockedRoot }),
+          rootDescriptor({ rootId: "healthy", kind: "user-global", path: healthyRoot }),
+        ],
+        now: FROZEN_NOW,
+      });
+
+      expect(snapshot.roots[0].state).toBe("failed");
+      expect(snapshot.roots[0].diagnostics[0]?.code).toBe("root.access.failed");
+      expect(snapshot.roots[1].extensions.map((ext) => ext.extensionId)).toEqual(["author.good"]);
+    } finally {
+      statSpy.mockRestore();
+    }
+  });
+
   test("a failed root contributes no Extensions but does not affect other roots", async () => {
     // Bundled: valid Extension.
     await writeRootPackage(bundledTmp, { "@mux/demo": "0.1.0" });

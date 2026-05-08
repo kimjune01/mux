@@ -218,7 +218,23 @@ async function discoverRoot(
   });
 
   // Phase 1: Existence detection. Cheap; runs unconditionally.
-  if (!(await pathExists(root.path))) {
+  let rootPathExists: boolean;
+  try {
+    rootPathExists = await pathExists(root.path);
+  } catch (error) {
+    return result({
+      state: "failed",
+      diagnostics: [
+        {
+          code: "root.access.failed",
+          severity: "error",
+          message: `Failed to access Extension Root ${root.path}: ${(error as Error).message ?? String(error)}`,
+          occurredAt: ctx.now,
+        },
+      ],
+    });
+  }
+  if (!rootPathExists) {
     return result({ rootExists: false });
   }
 
