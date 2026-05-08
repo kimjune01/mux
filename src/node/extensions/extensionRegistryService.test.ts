@@ -1542,6 +1542,32 @@ describe("ExtensionRegistry — stale records", () => {
     }
   });
 
+  test("project-local grants are not stale while the root is untrusted", async () => {
+    const projectPath = path.join(os.tmpdir(), `mux-stale-untrusted-project-${Date.now()}`);
+    const projectRoot: ExtensionRootDescriptor = {
+      rootId: staleProjectLocalRootId(projectPath),
+      kind: "project-local",
+      path: projectPath,
+      trusted: false,
+    };
+    const env = await createTestExtensionRegistry({
+      roots: () => [projectRoot],
+      discoverFn: () => ({
+        generatedAt: FROZEN_NOW,
+        roots: [makeRoot(projectRoot, [], false)],
+      }),
+      now: () => FROZEN_NOW,
+    });
+    try {
+      await env.projectState.setGrant(projectPath, "author.skill", SAMPLE_GRANT);
+      await env.registry.reload();
+
+      expect(env.registry.getStaleRecords()).toEqual([]);
+    } finally {
+      await env.cleanup();
+    }
+  });
+
   test("project-local stale records remain visible when the same extension is live globally", async () => {
     const projectPath = path.join(os.tmpdir(), `mux-stale-project-${Date.now()}`);
     const userRoot: ExtensionRootDescriptor = {

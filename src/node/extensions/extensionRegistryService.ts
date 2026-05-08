@@ -149,6 +149,7 @@ export interface ExtensionRegistryOptions {
 interface PreloadedState {
   globalState: NormalizedGlobalExtensionState;
   projectStates: Map<string, NormalizedProjectExtensionState>;
+  inspectableProjectRootIds: Set<string>;
   rootIdToProjectPath: Map<string, string>;
   stateDiagnosticsByRootId: Map<string, ExtensionDiagnostic[]>;
   stateLookup: DiscoveryStateLookup;
@@ -483,6 +484,7 @@ export class ExtensionRegistry {
     const globalResult = this.options.globalState.load();
     const globalState = globalResult.state;
     const projectStates = new Map<string, NormalizedProjectExtensionState>();
+    const inspectableProjectRootIds = new Set<string>();
     const rootIdToProjectPath = new Map<string, string>();
     const stateDiagnosticsByRootId = new Map<string, ExtensionDiagnostic[]>();
     for (const root of roots) {
@@ -494,6 +496,7 @@ export class ExtensionRegistry {
     }
     for (const root of roots) {
       if (root.kind !== "project-local") continue;
+      if (root.trusted === true) inspectableProjectRootIds.add(root.rootId);
       const projectPath = projectPathFromProjectLocalRoot(root);
       rootIdToProjectPath.set(root.rootId, projectPath);
       if (!projectStates.has(projectPath)) {
@@ -524,6 +527,7 @@ export class ExtensionRegistry {
     return {
       globalState,
       projectStates,
+      inspectableProjectRootIds,
       rootIdToProjectPath,
       stateDiagnosticsByRootId,
       stateLookup,
@@ -789,6 +793,7 @@ function computeStaleRecords(
   }
   for (const [projectPath, projectState] of preloaded.projectStates) {
     const rootId = staleProjectLocalRootId(projectPath);
+    if (!preloaded.inspectableProjectRootIds.has(rootId)) continue;
     for (const [extensionId, record] of Object.entries(projectState.extensions)) {
       if (
         record.grant &&
