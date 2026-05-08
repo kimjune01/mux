@@ -637,6 +637,71 @@ describe("ExtensionRegistry — state transitions", () => {
     expect(descs[0].unavailableReasons).toContain("pending-regrant");
   });
 
+  test("setGrant hashes the user-global manifest when bundled root shares the extension identity", async () => {
+    const extensionId = "author.same";
+    const bundledRoot: ExtensionRootDescriptor = {
+      rootId: "bundled",
+      kind: "bundled",
+      path: "/fake/bundled",
+    };
+    const userRoot: ExtensionRootDescriptor = {
+      rootId: "user-global",
+      kind: "user-global",
+      path: "/fake/user-global",
+    };
+    const env = await createTestExtensionRegistry({
+      roots: () => [bundledRoot, userRoot],
+      discoverFn: () => ({
+        generatedAt: FROZEN_NOW,
+        roots: [
+          makeRoot(bundledRoot, [
+            makeExtension({
+              extensionId,
+              rootId: bundledRoot.rootId,
+              rootKind: bundledRoot.kind,
+              packageName: "@coder/bundled-same",
+              contributions: [{ type: "agents", id: "bundled-agent" }],
+            }),
+          ]),
+          makeRoot(userRoot, [
+            makeExtension({
+              extensionId,
+              rootId: userRoot.rootId,
+              rootKind: userRoot.kind,
+              packageName: "@author/user-same",
+              contributions: [{ type: "skills", id: "user-skill" }],
+            }),
+          ]),
+        ],
+      }),
+      now: () => FROZEN_NOW,
+    });
+    try {
+      await env.registry.reload();
+      await env.registry.setGrant(
+        { kind: "global", rootId: userRoot.rootId, rootKind: "user-global" },
+        extensionId,
+        {
+          ...SAMPLE_GRANT,
+          approvedDistributionIdentity: { name: "@author/user-same", version: "0.1.0" },
+          requestedPermissionsHash: "",
+        }
+      );
+
+      const persisted = env.globalState.load().state.extensions[extensionId]?.grant;
+      expect(persisted?.requestedPermissionsHash).toBe(
+        hashRequestedPermissions(["skill.register"])
+      );
+      const permissions =
+        env.registry.getSnapshot()?.permissions[
+          extensionPermissionKey(userRoot.rootId, extensionId)
+        ];
+      expect(permissions?.driftStatus).toBeNull();
+    } finally {
+      await env.cleanup();
+    }
+  });
+
   test("setGrant rejects extensions missing from the live scope", async () => {
     await env.registry.reload();
 

@@ -37,7 +37,9 @@ import type { GlobalExtensionStateService } from "@/node/extensions/globalExtens
 import type { ProjectExtensionStateService } from "@/node/extensions/projectExtensionStateService";
 import type { SnapshotCacheService } from "@/node/extensions/snapshotCacheService";
 
-export type ExtensionScope = { kind: "global" } | { kind: "project-local"; projectPath: string };
+export type ExtensionScope =
+  | { kind: "global"; rootId?: string; rootKind?: Extract<RootKind, "bundled" | "user-global"> }
+  | { kind: "project-local"; projectPath: string };
 
 export type UnavailableReason =
   | "untrusted-root"
@@ -268,14 +270,14 @@ export class ExtensionRegistry {
       if (liveRoot.kind === "project-local") {
         return { kind: "project-local", projectPath: projectPathFromProjectLocalRoot(liveRoot) };
       }
-      return { kind: "global" };
+      return { kind: "global", rootId: liveRoot.rootId, rootKind: liveRoot.kind };
     }
     const stale = (live?.staleRecords ?? []).find((s) => s.rootId === rootId);
     if (stale) {
       if (stale.scope === "project-local" && stale.projectPath) {
         return { kind: "project-local", projectPath: stale.projectPath };
       }
-      return { kind: "global" };
+      return { kind: "global", rootId: stale.rootId };
     }
     return null;
   }
@@ -368,7 +370,10 @@ export class ExtensionRegistry {
     for (const root of snapshot.roots) {
       for (const ext of root.extensions) {
         if (ext.extensionId !== extensionId) continue;
-        if (scope.kind === "global" && ext.rootKind === "project-local") continue;
+        if (scope.kind === "global") {
+          if (ext.rootKind === "project-local") continue;
+          if (scope.rootId && ext.rootId !== scope.rootId) continue;
+        }
         if (scope.kind === "project-local") {
           if (ext.rootKind !== "project-local") continue;
           if (projectPathFromProjectLocalRoot(root) !== scope.projectPath) continue;
