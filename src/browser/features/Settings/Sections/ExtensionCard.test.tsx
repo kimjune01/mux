@@ -279,6 +279,26 @@ describe("ExtensionCard", () => {
     expect(view.getByText("bad descriptor")).toBeTruthy();
   });
 
+  test("agents render as inspection-only contributions", () => {
+    const extension = makeExtension({
+      manifest: {
+        ...makeExtension().manifest,
+        contributions: [{ type: "agents", id: "demo-agent", index: 0, descriptor: {} }],
+      },
+    });
+    const view = renderCard(
+      extension,
+      makePermissions({
+        contributions: [
+          { type: "agents", id: "demo-agent", available: true, missingPermissions: [] },
+        ],
+      })
+    );
+    fireEvent.click(view.getByText("Demo Extension").closest("button")!);
+    expect(view.getByText("Inspection only")).toBeTruthy();
+    expect(view.queryByText("Available")).toBeNull();
+  });
+
   test("contributions table flags conflict via contribution.identity.conflict ref", () => {
     const ext = makeExtension({
       diagnostics: [

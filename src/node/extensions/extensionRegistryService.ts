@@ -49,6 +49,7 @@ export type UnavailableReason =
   | "missing-permissions"
   | "pending-regrant"
   | "body-failed"
+  | "inspection-only"
   | "conflict";
 
 export interface InspectionDescriptor {
@@ -550,6 +551,7 @@ export class ExtensionRegistry {
           const permEntry = permResult.contributions.find(
             (pc) => pc.type === c.type && pc.id === c.id
           );
+          if (c.type !== "skills") continue;
           if (requiresRegrant(permResult)) continue;
           if (permEntry?.available) allowed.push({ type: c.type, id: c.id });
         }
@@ -723,6 +725,7 @@ function collectUnavailableReasons(
   if (!rootTrusted) reasons.push("untrusted-root");
   if (!ext.enabled) reasons.push("disabled");
   if (!ext.granted) reasons.push("ungranted");
+  if (contribution.type !== "skills") reasons.push("inspection-only");
   const permEntry = permResult.contributions.find(
     (pc) => pc.type === contribution.type && pc.id === contribution.id
   );

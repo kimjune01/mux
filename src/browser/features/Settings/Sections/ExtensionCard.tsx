@@ -30,9 +30,9 @@ type StaleRecord = z.infer<typeof extensionRegistrySchemas.StaleRecordSchema>;
 type ExtensionDiagnostic = z.infer<typeof extensionRegistrySchemas.ExtensionDiagnosticSchema>;
 type GrantRecord = z.infer<typeof extensionRegistrySchemas.GrantRecordSchema>;
 
-// v1 contribution support level by type. skills/agents are capability-consumed;
-// the rest stay inspection-only (provisional descriptors are also inspection-only).
-const AVAILABLE_TYPES = new Set(["skills", "agents"]);
+// v1 contribution support level by type. Skills are capability-consumed;
+// the rest stay inspection-only until a consumer is wired.
+const AVAILABLE_TYPES = new Set(["skills"]);
 
 export type ExtensionStatus =
   | "conflict"
@@ -235,7 +235,7 @@ const ContributionsTable: React.FC<ContributionsTableProps> = ({ extension, avai
                   </span>
                 </td>
                 <td className="px-2 py-1.5">
-                  {availability == null ? (
+                  {!isAvailableType || availability == null ? (
                     <span className="text-muted">—</span>
                   ) : availability.available ? (
                     <span className="text-accent inline-flex items-center gap-1">

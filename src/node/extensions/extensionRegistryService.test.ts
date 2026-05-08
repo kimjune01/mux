@@ -262,6 +262,48 @@ describe("ExtensionRegistry — capability vs inspection paths", () => {
     });
   });
 
+  test("agents remain inspection-only until an agent consumer is wired", async () => {
+    const env = await createTestExtensionRegistry({
+      roots: () => [{ rootId: "user-global", kind: "user-global", path: "/fake/user-global" }],
+      discoverFn: stubDiscoverFn(({ roots }) => [
+        makeRoot(roots[0], [
+          makeExtension({
+            extensionId: "author.agent",
+            rootId: "user-global",
+            rootKind: "user-global",
+            packageName: "@author/agent",
+            contributions: [{ type: "agents", id: "helper" }],
+          }),
+        ]),
+      ]),
+      now: () => FROZEN_NOW,
+    });
+    try {
+      await env.registry.reload();
+      await env.registry.setEnabled(
+        { kind: "global", rootId: "user-global", rootKind: "user-global" },
+        "author.agent",
+        true
+      );
+      await env.registry.setGrant(
+        { kind: "global", rootId: "user-global", rootKind: "user-global" },
+        "author.agent",
+        {
+          ...SAMPLE_GRANT,
+          grantedPermissions: ["agent.register"],
+          approvedDistributionIdentity: { name: "@author/agent", version: "0.1.0" },
+        }
+      );
+
+      expect(env.registry.getContributions("agents")).toEqual([]);
+      expect(env.registry.getDescriptors("agents")[0]?.unavailableReasons).toContain(
+        "inspection-only"
+      );
+    } finally {
+      await env.cleanup();
+    }
+  });
+
   test("getContributions ignores unrelated types", async () => {
     await env.registry.reload();
     expect(env.registry.getContributions("agents")).toEqual([]);
