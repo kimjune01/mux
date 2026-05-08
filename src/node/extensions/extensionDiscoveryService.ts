@@ -138,17 +138,17 @@ async function readPackageJson(packagePath: string): Promise<unknown> {
 }
 
 async function withTimeout<T>(
-  promise: Promise<T>,
+  createPromise: () => Promise<T>,
   timeoutMs: number
 ): Promise<T | typeof TIMEOUT_SENTINEL> {
   // 0 (or negative) is the degenerate-but-useful "always time out" mode used
-  // by tests; setTimeout(_, 0) only schedules for the next tick which races
-  // unpredictably against already-resolved promises.
+  // by tests; do not even start the work or it can keep touching cleaned-up
+  // fixture roots after the caller has already received a timeout result.
   if (timeoutMs <= 0) return TIMEOUT_SENTINEL;
   let timer: NodeJS.Timeout | undefined;
   try {
     return await Promise.race<T | typeof TIMEOUT_SENTINEL>([
-      promise,
+      createPromise(),
       new Promise<typeof TIMEOUT_SENTINEL>((resolve) => {
         timer = setTimeout(() => resolve(TIMEOUT_SENTINEL), timeoutMs);
       }),
@@ -259,7 +259,10 @@ async function discoverRoot(
     return result({});
   }
 
-  const raceResult = await withTimeout(discoverRootInner(root, ctx, result), ctx.perRootTimeoutMs);
+  const raceResult = await withTimeout(
+    () => discoverRootInner(root, ctx, result),
+    ctx.perRootTimeoutMs
+  );
 
   if (raceResult === TIMEOUT_SENTINEL) {
     return result({
@@ -517,13 +520,14 @@ async function activateContribution(
   // and translate either failure into a contribution-level diagnostic so a
   // single bad body never derails Activation Discovery for siblings.
   const containResult = await withTimeout(
-    ensureExtensionPathContained(packagePath, bodyPath).then(
-      (v) => ({ ok: true as const, value: v }),
-      (err: unknown) => ({
-        ok: false as const,
-        error: err instanceof Error ? err : new Error(String(err)),
-      })
-    ),
+    () =>
+      ensureExtensionPathContained(packagePath, bodyPath).then(
+        (v) => ({ ok: true as const, value: v }),
+        (err: unknown) => ({
+          ok: false as const,
+          error: err instanceof Error ? err : new Error(String(err)),
+        })
+      ),
     ctx.perFileTimeoutMs
   );
   if (containResult === TIMEOUT_SENTINEL) {
@@ -550,13 +554,14 @@ async function activateContribution(
   }
 
   const statResult = await withTimeout(
-    fsPromises.stat(containResult.value.realPath).then(
-      (v) => ({ ok: true as const, value: v }),
-      (err: unknown) => ({
-        ok: false as const,
-        error: err instanceof Error ? err : new Error(String(err)),
-      })
-    ),
+    () =>
+      fsPromises.stat(containResult.value.realPath).then(
+        (v) => ({ ok: true as const, value: v }),
+        (err: unknown) => ({
+          ok: false as const,
+          error: err instanceof Error ? err : new Error(String(err)),
+        })
+      ),
     ctx.perFileTimeoutMs
   );
   if (statResult === TIMEOUT_SENTINEL) {
@@ -599,13 +604,14 @@ async function activateContribution(
   }
 
   const readResult = await withTimeout(
-    fsPromises.readFile(containResult.value.realPath, "utf-8").then(
-      (v) => ({ ok: true as const, value: v }),
-      (err: unknown) => ({
-        ok: false as const,
-        error: err instanceof Error ? err : new Error(String(err)),
-      })
-    ),
+    () =>
+      fsPromises.readFile(containResult.value.realPath, "utf-8").then(
+        (v) => ({ ok: true as const, value: v }),
+        (err: unknown) => ({
+          ok: false as const,
+          error: err instanceof Error ? err : new Error(String(err)),
+        })
+      ),
     ctx.perFileTimeoutMs
   );
   if (readResult === TIMEOUT_SENTINEL) {
