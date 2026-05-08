@@ -499,7 +499,6 @@ export class ExtensionRegistry {
           });
         }
 
-        if (!ext.activated) continue;
         const allowed: CandidateContribution[] = [];
         for (const c of ext.contributions) {
           if (!c.activated) continue;

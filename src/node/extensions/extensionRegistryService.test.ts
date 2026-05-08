@@ -536,6 +536,61 @@ describe("ExtensionRegistry — state transitions", () => {
     }
   });
 
+  test("body activation failure does not drop activated sibling contributions", async () => {
+    const env = await createTestExtensionRegistry({
+      roots: () => [root],
+      discoverFn: (input) => {
+        const enabled =
+          input.state?.isEnabled?.({
+            rootId: root.rootId,
+            rootKind: root.kind,
+            extensionId: "author.skill",
+            isBundled: false,
+          }) ?? false;
+        const grant = input.state?.getGrantRecord?.({
+          rootId: root.rootId,
+          rootKind: root.kind,
+          extensionId: "author.skill",
+          isBundled: false,
+        });
+        return {
+          generatedAt: FROZEN_NOW,
+          roots: [
+            makeRoot(root, [
+              makeExtension({
+                extensionId: "author.skill",
+                rootId: root.rootId,
+                rootKind: root.kind,
+                packageName: "@author/skill",
+                enabled,
+                granted: grant !== undefined,
+                activated: false,
+                contributions: [
+                  { type: "skills", id: "broken", activated: false },
+                  { type: "skills", id: "healthy", activated: enabled && grant !== undefined },
+                ],
+              }),
+            ]),
+          ],
+        };
+      },
+      now: () => FROZEN_NOW,
+    });
+    try {
+      await env.registry.setEnabled({ kind: "global" }, "author.skill", true);
+      await env.registry.setGrant({ kind: "global" }, "author.skill", SAMPLE_GRANT);
+
+      const contributions = env.registry.getContributions("skills");
+      expect(contributions).toHaveLength(1);
+      expect(contributions[0]).toMatchObject({ type: "skills", id: "healthy" });
+      const descs = env.registry.getDescriptors("skills");
+      expect(descs.find((d) => d.id === "broken")?.unavailableReasons).toContain("body-failed");
+      expect(descs.find((d) => d.id === "healthy")?.available).toBe(true);
+    } finally {
+      await env.cleanup();
+    }
+  });
+
   test("disable removes from Capability Path but Inspection Path retains with reason", async () => {
     await env.registry.setEnabled({ kind: "global" }, "author.skill", true);
     await env.registry.setGrant({ kind: "global" }, "author.skill", SAMPLE_GRANT);
