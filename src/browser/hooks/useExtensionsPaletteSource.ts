@@ -101,7 +101,7 @@ export function buildExtensionsPaletteCommands({
     run: async () => {
       if (!api) return;
       try {
-        await api.extensions.reload({});
+        await api.extensions.initializeUserRoot();
       } catch {
         /* surfaced in settings UI */
       }

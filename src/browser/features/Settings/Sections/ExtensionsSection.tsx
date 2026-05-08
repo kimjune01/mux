@@ -167,20 +167,24 @@ const RootSubsection: React.FC<RootSubsectionProps> = ({
   }
 
   const label = ROOT_LABELS[kind];
+  const rootDomId = root?.rootId ?? kind;
   const extensions = root?.extensions ?? [];
   const rootUntrusted = root != null && kind === "project-local" && !root.trusted;
   const rootTrusted = root != null && kind === "project-local" && root.trusted;
   const inspectionOnly = rootUntrusted;
 
   return (
-    <div className="border-border-light overflow-hidden rounded-md border">
+    <div
+      className="border-border-light overflow-hidden rounded-md border"
+      data-testid={`root-subsection-${rootDomId}`}
+    >
       <div className="bg-background-secondary flex items-center justify-between gap-2 px-3 py-2">
         <button
           type="button"
           onClick={() => setCollapsed((prev) => !prev)}
           className="text-foreground hover:text-accent flex items-center gap-1 text-sm font-medium"
           aria-expanded={!collapsed}
-          aria-controls={`extensions-root-${kind}`}
+          aria-controls={`extensions-root-${rootDomId}`}
         >
           {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
           <span>{label}</span>
@@ -236,7 +240,7 @@ const RootSubsection: React.FC<RootSubsectionProps> = ({
       </div>
 
       {!collapsed && (
-        <div id={`extensions-root-${kind}`} className="space-y-2 px-3 py-3">
+        <div id={`extensions-root-${rootDomId}`} className="space-y-2 px-3 py-3">
           {root?.path && <p className="text-muted font-mono text-xs break-all">{root.path}</p>}
 
           <RootDiagnostics root={root} kind={kind} />

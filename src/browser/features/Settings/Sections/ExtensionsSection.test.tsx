@@ -19,6 +19,7 @@ interface MockAPIClient {
   extensions: {
     list: () => Promise<RegistrySnapshot | null>;
     onChanged: (input: undefined, opts: { signal: AbortSignal }) => AsyncIterable<void>;
+    initializeUserRoot: () => Promise<void>;
     reload: (input: { rootId?: string }) => Promise<void>;
     trustRoot: (input: { rootId: string }) => Promise<void>;
     untrustRoot: (input: { rootId: string }) => Promise<void>;
@@ -127,6 +128,7 @@ function setApi(snapshot: RegistrySnapshot | null) {
     extensions: {
       list: mock(() => Promise.resolve(snapshot)),
       onChanged: mock((_input, _opts) => neverIterator()),
+      initializeUserRoot: mock(() => Promise.resolve()),
       reload: mock(() => Promise.resolve()),
       trustRoot: mock(() => Promise.resolve()),
       untrustRoot: mock(() => Promise.resolve()),
@@ -319,6 +321,33 @@ describe("ExtensionsSection", () => {
       const position = prev.compareDocumentPosition(curr);
       expect(position & 4).toBe(4);
     }
+  });
+
+  test("renders every project-local root returned by the snapshot", async () => {
+    setApi(
+      makeSnapshot([
+        makeRoot({ kind: "bundled", rootId: "bundled", extensions: [] }),
+        makeRoot({ kind: "user-global", rootId: "user-global", extensions: [] }),
+        makeRoot({
+          kind: "project-local",
+          rootId: "project-local:/repo-a",
+          path: "/repo-a/.mux/extensions",
+          extensions: [],
+        }),
+        makeRoot({
+          kind: "project-local",
+          rootId: "project-local:/repo-b",
+          path: "/repo-b/.mux/extensions",
+          extensions: [],
+        }),
+      ])
+    );
+
+    const view = renderSection();
+    await waitFor(() =>
+      expect(view.getByTestId("root-subsection-project-local:/repo-a")).toBeTruthy()
+    );
+    expect(view.getByTestId("root-subsection-project-local:/repo-b")).toBeTruthy();
   });
 
   test("Quick Setup opens Consent Shortcut Modal with extension summary", async () => {

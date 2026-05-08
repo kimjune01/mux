@@ -262,7 +262,7 @@ export class ExtensionRegistry {
     const liveRoot = live?.roots.find((r) => r.rootId === rootId);
     if (liveRoot) {
       if (liveRoot.kind === "project-local") {
-        return { kind: "project-local", projectPath: liveRoot.path };
+        return { kind: "project-local", projectPath: projectPathFromProjectLocalRoot(liveRoot) };
       }
       return { kind: "global" };
     }
@@ -659,7 +659,9 @@ function collectUnavailableReasons(
     (pc) => pc.type === contribution.type && pc.id === contribution.id
   );
   if (permEntry && !permEntry.available) reasons.push("missing-permissions");
-  if (ext.activated && !contribution.activated) reasons.push("body-failed");
+  if (ext.enabled && ext.granted && rootTrusted && !contribution.activated) {
+    reasons.push("body-failed");
+  }
   return reasons;
 }
 

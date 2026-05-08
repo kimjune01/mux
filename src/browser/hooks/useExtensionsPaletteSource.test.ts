@@ -1,6 +1,6 @@
 import "../../../tests/ui/dom";
 
-import { describe, expect, test } from "bun:test";
+import { describe, expect, mock, test } from "bun:test";
 import type { z } from "zod";
 
 import type * as extensionRegistrySchemas from "@/common/orpc/schemas/extensionRegistry";
@@ -86,6 +86,28 @@ describe("buildExtensionsPaletteCommands", () => {
         })
       )
     ).toContain(CommandIds.extensionsInitializeUserRoot());
+  });
+
+  test("Initialize User Root command calls initializeUserRoot", async () => {
+    const initializeUserRoot = mock(() => Promise.resolve());
+    const api = {
+      extensions: {
+        initializeUserRoot,
+      },
+    } as unknown as Parameters<typeof buildExtensionsPaletteCommands>[0]["api"];
+    const missing = makeSnapshot({
+      roots: [makeRoot({ kind: "user-global", rootExists: false })],
+    });
+    const command = buildExtensionsPaletteCommands({
+      api,
+      snapshot: missing,
+      onOpenSettings: () => undefined,
+      desktop: true,
+    }).find((c) => c.id === CommandIds.extensionsInitializeUserRoot());
+
+    await command?.run();
+
+    expect(initializeUserRoot).toHaveBeenCalled();
   });
 
   test("Review Pending only visible when at least one extension has drift", () => {

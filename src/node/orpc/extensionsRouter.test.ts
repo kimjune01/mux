@@ -110,7 +110,7 @@ function makeContext(env: TestExtensionRegistry): ORPCContext {
   // Only the extensionRegistry field is exercised by the extensions IPC routes,
   // so a partial context with the registry plugged in is sufficient.
   // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- IPC handlers under test only read context.extensionRegistry.
-  return { extensionRegistry: env.registry } as ORPCContext;
+  return { config: env.config, extensionRegistry: env.registry } as ORPCContext;
 }
 
 describe("extensions IPC — list / reload / onChanged", () => {
@@ -164,6 +164,22 @@ describe("extensions IPC — list / reload / onChanged", () => {
       type: "skills",
       id: "demo",
       extensionId: "author.skill",
+    });
+  });
+
+  test("initializeUserRoot creates the user-global root and package.json", async () => {
+    const client = createRouterClient(router(), { context: makeContext(env) });
+
+    await client.extensions.initializeUserRoot();
+
+    const rootPath = path.join(env.config.rootDir, "extensions");
+    const rootPackage = JSON.parse(
+      await fs.readFile(path.join(rootPath, "package.json"), "utf-8")
+    ) as { name?: string; private?: boolean; dependencies?: unknown };
+    expect(rootPackage).toMatchObject({
+      name: "mux-extensions-root",
+      private: true,
+      dependencies: {},
     });
   });
 
