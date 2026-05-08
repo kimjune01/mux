@@ -467,6 +467,22 @@ describe("discoverExtensions — failure modes", () => {
     expect(codes).toContain("manifest.version.unsupported");
   });
 
+  test("dependency names cannot escape the root node_modules directory", async () => {
+    await writeRootPackage(tempDir, { "../evil": "0.1.0" });
+    await writePackage(path.join(tempDir, "evil"), {
+      name: "evil",
+      mux: { manifestVersion: 1, id: "author.evil", contributes: {} },
+    });
+
+    const snapshot = await discoverExtensions({
+      roots: [rootDescriptor({ rootId: "ug", kind: "user-global", path: tempDir })],
+      now: FROZEN_NOW,
+    });
+
+    expect(snapshot.roots[0].extensions).toEqual([]);
+    expect(snapshot.roots[0].diagnostics.map((d) => d.code)).toContain("extension.missing");
+  });
+
   test("missing direct dependency emits extension.missing warning", async () => {
     await writeRootPackage(tempDir, { "@author/ghost": "0.1.0" });
     const snapshot = await discoverExtensions({

@@ -162,14 +162,27 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function isPathContained(parent: string, child: string): boolean {
+  const relative = path.relative(parent, child);
+  return relative.length === 0 || (!relative.startsWith("..") && !path.isAbsolute(relative));
+}
+
 // Resolve a direct dependency name (possibly scoped) to its on-disk package
 // path under the root's `node_modules`. Returns `undefined` if not present.
 async function resolveDependencyPackagePath(
   rootPath: string,
   depName: string
 ): Promise<string | undefined> {
-  const candidate = path.join(rootPath, "node_modules", depName);
-  return (await pathExists(candidate)) ? candidate : undefined;
+  const nodeModulesPath = path.join(rootPath, "node_modules");
+  const candidate = path.join(nodeModulesPath, depName);
+  if (!isPathContained(nodeModulesPath, candidate)) return undefined;
+  if (!(await pathExists(candidate))) return undefined;
+
+  const [nodeModulesRealPath, candidateRealPath] = await Promise.all([
+    fsPromises.realpath(nodeModulesPath),
+    fsPromises.realpath(candidate),
+  ]);
+  return isPathContained(nodeModulesRealPath, candidateRealPath) ? candidateRealPath : undefined;
 }
 
 export async function discoverExtensions(
