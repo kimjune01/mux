@@ -2,7 +2,7 @@ import * as fs from "fs";
 import * as fsp from "fs/promises";
 import * as os from "os";
 import * as path from "path";
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 
 import { extensionPermissionKey } from "@/common/extensions/extensionPermissionKey";
 import { hashRequestedPermissions } from "@/common/extensions/permissionCalculator";
@@ -144,6 +144,35 @@ describe("ExtensionRegistry — basic snapshot lifecycle", () => {
 
   test("getSnapshot() returns null before reload()", () => {
     expect(env.registry.getSnapshot()).toBeNull();
+  });
+
+  test("reload still publishes the live snapshot when optional cache write fails", async () => {
+    const root: ExtensionRootDescriptor = {
+      rootId: "user-global",
+      kind: "user-global",
+      path: "/fake/user-global",
+    };
+    const env = await createTestExtensionRegistry({
+      roots: () => [root],
+      withSnapshotCache: true,
+      discoverFn: stubDiscoverFn(({ roots }) => [makeRoot(roots[0], [])]),
+      now: () => FROZEN_NOW,
+    });
+    try {
+      if (!env.snapshotCache) throw new Error("Expected snapshot cache");
+      spyOn(env.snapshotCache, "write").mockRejectedValue(new Error("disk full"));
+      let changed = false;
+      env.registry.onChanged(() => {
+        changed = true;
+      });
+
+      await env.registry.reload();
+
+      expect(changed).toBe(true);
+      expect(env.registry.getSnapshot()?.roots[0].rootId).toBe(root.rootId);
+    } finally {
+      await env.cleanup();
+    }
   });
 
   test("getContributions() returns [] before reload()", () => {

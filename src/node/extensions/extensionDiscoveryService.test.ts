@@ -483,6 +483,30 @@ describe("discoverExtensions — failure modes", () => {
     expect(snapshot.roots[0].diagnostics.map((d) => d.code)).toContain("extension.missing");
   });
 
+  test("symlinked node_modules cannot escape the Extension Root", async () => {
+    const externalNodeModules = await fsPromises.mkdtemp(
+      path.join(os.tmpdir(), "mux-discovery-external-node-modules-")
+    );
+    try {
+      await writeRootPackage(tempDir, { "@author/evil": "0.1.0" });
+      await writePackage(path.join(externalNodeModules, "@author", "evil"), {
+        name: "@author/evil",
+        mux: { manifestVersion: 1, id: "author.evil", contributes: {} },
+      });
+      await symlink(externalNodeModules, path.join(tempDir, "node_modules"), "dir");
+
+      const snapshot = await discoverExtensions({
+        roots: [rootDescriptor({ rootId: "ug", kind: "user-global", path: tempDir })],
+        now: FROZEN_NOW,
+      });
+
+      expect(snapshot.roots[0].extensions).toEqual([]);
+      expect(snapshot.roots[0].diagnostics.map((d) => d.code)).toContain("extension.missing");
+    } finally {
+      await fsPromises.rm(externalNodeModules, { recursive: true, force: true });
+    }
+  });
+
   test("missing direct dependency emits extension.missing warning", async () => {
     await writeRootPackage(tempDir, { "@author/ghost": "0.1.0" });
     const snapshot = await discoverExtensions({

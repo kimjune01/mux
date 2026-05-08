@@ -178,10 +178,12 @@ async function resolveDependencyPackagePath(
   if (!isPathContained(nodeModulesPath, candidate)) return undefined;
   if (!(await pathExists(candidate))) return undefined;
 
-  const [nodeModulesRealPath, candidateRealPath] = await Promise.all([
+  const [rootRealPath, nodeModulesRealPath, candidateRealPath] = await Promise.all([
+    fsPromises.realpath(rootPath),
     fsPromises.realpath(nodeModulesPath),
     fsPromises.realpath(candidate),
   ]);
+  if (!isPathContained(rootRealPath, nodeModulesRealPath)) return undefined;
   return isPathContained(nodeModulesRealPath, candidateRealPath) ? candidateRealPath : undefined;
 }
 

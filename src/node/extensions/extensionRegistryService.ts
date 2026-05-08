@@ -35,6 +35,7 @@ import {
 import type { ExtensionSkillSource } from "@/common/extensions/extensionSkillSource";
 import type { GlobalExtensionStateService } from "@/node/extensions/globalExtensionStateService";
 import type { ProjectExtensionStateService } from "@/node/extensions/projectExtensionStateService";
+import { log } from "@/node/services/log";
 import type { SnapshotCacheService } from "@/node/extensions/snapshotCacheService";
 
 export type ExtensionScope =
@@ -618,8 +619,12 @@ export class ExtensionRegistry {
     const cache = this.options.snapshotCache;
     const pathsFn = this.options.stateFilePaths;
     if (!cache || !pathsFn) return;
-    const paths = await pathsFn();
-    await cache.write(snapshot, paths);
+    try {
+      const paths = await pathsFn();
+      await cache.write(snapshot, paths);
+    } catch (error) {
+      log.warn("[extensions] Failed to write snapshot cache", { error });
+    }
   }
 }
 
