@@ -81,10 +81,13 @@ function hasBlockingError(extension: DiscoveredExtension): boolean {
   return extension.diagnostics.some((d) => d.severity === "error" && BLOCKING_CODES.has(d.code));
 }
 
-function hasDrift(permissions: CalculatePermissionsResult | null): boolean {
+function requiresRegrant(permissions: CalculatePermissionsResult | null): boolean {
   if (!permissions) return false;
-  if (permissions.driftStatus !== null && permissions.driftStatus !== "fresh") return true;
-  return permissions.pendingNew.length > 0;
+  if (permissions.pendingNew.length > 0) return true;
+  return (
+    permissions.driftStatus === "permissions-changed" ||
+    permissions.driftStatus === "package-renamed"
+  );
 }
 
 export function computeExtensionStatus({
@@ -94,7 +97,7 @@ export function computeExtensionStatus({
 }: ComputeStatusInput): ExtensionStatus {
   // Priority order: Conflict > Pending re-grant > Blocked > Inspection only > Enabled.
   if (hasConflict(extension)) return "conflict";
-  if (hasDrift(permissions)) return "pending-regrant";
+  if (requiresRegrant(permissions)) return "pending-regrant";
   if (hasBlockingError(extension)) return "blocked";
   if (inspectionOnly) return "inspection-only";
   if (!extension.enabled) return "disabled";
@@ -539,13 +542,13 @@ export const ExtensionCard: React.FC<ExtensionCardProps> = ({
 
   // Three-state grant button per spec: Grant / Re-grant pending / Revoke.
   //   - "fresh" means no Grant Record exists yet → "Grant".
-  //   - null driftStatus means a Grant Record exists and is fully aligned → "Revoke".
-  //   - any other driftStatus is drift between current manifest and Grant Record → "Re-grant".
+  //   - permission/package-name drift or pending permissions → "Re-grant".
+  //   - aligned records and version-only updates keep the current grant revocable.
   const policyGranted = extension.rootKind === "bundled";
   const grantButton: "grant" | "regrant" | "revoke" = (() => {
     if (!permissions || permissions.driftStatus === "fresh") return "grant";
-    if (permissions.driftStatus === null) return "revoke";
-    return "regrant";
+    if (requiresRegrant(permissions)) return "regrant";
+    return "revoke";
   })();
 
   return (

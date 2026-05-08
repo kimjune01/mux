@@ -266,8 +266,11 @@ export function logSnapshotDiagnostics(snapshot: RegistrySnapshot): void {
 }
 
 function hasPendingDrift(permissions: CalculatePermissionsResult): boolean {
-  if (permissions.driftStatus !== null && permissions.driftStatus !== "fresh") return true;
-  return permissions.pendingNew.length > 0;
+  if (permissions.pendingNew.length > 0) return true;
+  return (
+    permissions.driftStatus === "permissions-changed" ||
+    permissions.driftStatus === "package-renamed"
+  );
 }
 
 function findRootIdForExtension(snapshot: RegistrySnapshot, extensionId: string): string | null {

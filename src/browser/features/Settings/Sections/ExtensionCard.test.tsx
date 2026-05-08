@@ -127,14 +127,24 @@ describe("computeExtensionStatus", () => {
     ).toBe("conflict");
   });
 
-  test("drift produces pending-regrant status", () => {
+  test("permission drift produces pending-regrant status", () => {
+    expect(
+      computeExtensionStatus({
+        extension: makeExtension(),
+        permissions: makePermissions({ driftStatus: "permissions-changed" }),
+        inspectionOnly: false,
+      })
+    ).toBe("pending-regrant");
+  });
+
+  test("version-only drift keeps the extension enabled", () => {
     expect(
       computeExtensionStatus({
         extension: makeExtension(),
         permissions: makePermissions({ driftStatus: "version-changed" }),
         inspectionOnly: false,
       })
-    ).toBe("pending-regrant");
+    ).toBe("enabled");
   });
 
   test("pendingNew without grant produces pending-regrant status", () => {
@@ -295,10 +305,20 @@ describe("ExtensionCard", () => {
     expect(view.getByText("Why?")).toBeTruthy();
   });
 
-  test("Re-grant pending button appears when drift detected", () => {
-    const view = renderCard(makeExtension(), makePermissions({ driftStatus: "version-changed" }));
+  test("Re-grant pending button appears when permission drift is detected", () => {
+    const view = renderCard(
+      makeExtension(),
+      makePermissions({ driftStatus: "permissions-changed" })
+    );
     fireEvent.click(view.getByText("Demo Extension").closest("button")!);
     expect(view.getByLabelText("Re-grant pending permissions")).toBeTruthy();
+  });
+
+  test("version-only drift keeps the revoke action", () => {
+    const view = renderCard(makeExtension(), makePermissions({ driftStatus: "version-changed" }));
+    fireEvent.click(view.getByText("Demo Extension").closest("button")!);
+    expect(view.queryByLabelText("Re-grant pending permissions")).toBeNull();
+    expect(view.getByLabelText("Revoke grant")).toBeTruthy();
   });
 
   test("Grant button appears when no grant record exists yet", () => {

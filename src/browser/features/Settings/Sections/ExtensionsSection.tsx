@@ -115,8 +115,10 @@ function hasPendingPermissionDrift(snapshot: RegistrySnapshot | null): boolean {
   if (!snapshot) return false;
   for (const result of Object.values(snapshot.permissions)) {
     if (!result) continue;
-    if (result.driftStatus !== null && result.driftStatus !== "fresh") return true;
     if (result.pendingNew.length > 0) return true;
+    if (result.driftStatus === "permissions-changed" || result.driftStatus === "package-renamed") {
+      return true;
+    }
   }
   return false;
 }
