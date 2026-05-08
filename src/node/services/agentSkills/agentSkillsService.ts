@@ -692,6 +692,18 @@ export async function readAgentSkill(
   const extensionSkill = (options?.extensionSkills ?? []).find((s) => s.name === name);
   if (extensionSkill) {
     try {
+      const linkStat = await fs.lstat(extensionSkill.bodyAbsolutePath);
+      if (linkStat.isSymbolicLink()) {
+        throw new Error(
+          `Extension skill body cannot be a symlink: ${extensionSkill.bodyAbsolutePath}`
+        );
+      }
+      const realPath = await fs.realpath(extensionSkill.bodyAbsolutePath);
+      if (path.normalize(realPath) !== path.normalize(extensionSkill.bodyAbsolutePath)) {
+        throw new Error(
+          `Extension skill body escaped its validated path: ${extensionSkill.bodyAbsolutePath}`
+        );
+      }
       const stat = await fs.stat(extensionSkill.bodyAbsolutePath);
       const sizeValidation = validateFileSize({
         size: stat.size,

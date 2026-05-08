@@ -696,6 +696,41 @@ Body content from extension
     expect(resolved.package.scope).toBe("built-in");
   });
 
+  test("readAgentSkill falls back when an extension skill body becomes a symlink", async () => {
+    using project = new DisposableTempDir("agent-skills-project");
+    using global = new DisposableTempDir("agent-skills-global");
+    using extPkg = new DisposableTempDir("agent-skills-ext");
+
+    const roots = {
+      projectRoot: path.join(project.path, ".mux", "skills"),
+      globalRoot: global.path,
+    };
+    const bodyPath = path.join(extPkg.path, "SKILL.md");
+    const outsidePath = path.join(project.path, "outside.md");
+    await fs.writeFile(bodyPath, "Plain manifest-backed body", "utf-8");
+    await fs.writeFile(outsidePath, "outside content", "utf-8");
+    await fs.unlink(bodyPath);
+    await fs.symlink(outsidePath, bodyPath);
+
+    const runtime = new LocalRuntime(project.path);
+    const name = SkillNameSchema.parse("mux-docs");
+    const resolved = await readAgentSkill(runtime, project.path, name, {
+      roots,
+      extensionSkills: [
+        {
+          name,
+          displayName: "Mux Docs",
+          description: "symlinked extension descriptor",
+          advertise: true,
+          bodyAbsolutePath: bodyPath,
+          extensionId: "publisher.docs",
+        },
+      ],
+    });
+
+    expect(resolved.package.scope).toBe("built-in");
+  });
+
   test("readAgentSkill falls back when an extension skill body becomes oversized", async () => {
     using project = new DisposableTempDir("agent-skills-project");
     using global = new DisposableTempDir("agent-skills-global");
