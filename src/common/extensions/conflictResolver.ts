@@ -46,6 +46,19 @@ function uniqueRootList(group: readonly CandidateExtension[]): string {
   return Array.from(new Set(group.map((c) => c.rootKind))).join(", ");
 }
 
+function groupProjectLocalByRoot<T extends { rootId: string; rootKind: RootKind }>(
+  group: readonly T[]
+): Map<string, T[]> | null {
+  if (!group.every((candidate) => candidate.rootKind === "project-local")) return null;
+  const byRootId = new Map<string, T[]>();
+  for (const candidate of group) {
+    const list = byRootId.get(candidate.rootId) ?? [];
+    list.push(candidate);
+    byRootId.set(candidate.rootId, list);
+  }
+  return byRootId;
+}
+
 export function resolveConflicts(input: ResolveConflictsInput): ResolveConflictsResult {
   const occurredAt = input.now ?? Date.now();
   const diagnostics: ExtensionDiagnostic[] = [];
@@ -65,25 +78,33 @@ export function resolveConflicts(input: ResolveConflictsInput): ResolveConflicts
       survivors.push(group[0]);
       continue;
     }
-    const roots = uniqueRootList(group);
-    // One diagnostic per affected candidate so the per-card surfacing path can
-    // attach it to each conflicting Extension; the message names every involved
-    // root so the user can resolve without expanding cards.
-    for (const c of group) {
-      diagnostics.push({
-        code: "extension.identity.conflict",
-        severity: "error",
-        message: `Extension identity "${extensionId}" from ${c.rootKind} conflicts with claims from: ${roots}.`,
-        extensionId,
-        occurredAt,
-      });
-    }
-    // Highest precedence wins; a tie at the top drops every conflicting
-    // candidate so neither side silently shadows the other.
-    const top = Math.max(...group.map(precedenceScore));
-    const winners = group.filter((c) => precedenceScore(c) === top);
-    if (winners.length === 1) {
-      survivors.push(winners[0]);
+    const projectLocalGroups = groupProjectLocalByRoot(group);
+    const identityGroups = projectLocalGroups ? Array.from(projectLocalGroups.values()) : [group];
+    for (const identityGroup of identityGroups) {
+      if (identityGroup.length === 1) {
+        survivors.push(identityGroup[0]);
+        continue;
+      }
+      const roots = uniqueRootList(identityGroup);
+      // One diagnostic per affected candidate so the per-card surfacing path can
+      // attach it to each conflicting Extension; the message names every involved
+      // root so the user can resolve without expanding cards.
+      for (const c of identityGroup) {
+        diagnostics.push({
+          code: "extension.identity.conflict",
+          severity: "error",
+          message: `Extension identity "${extensionId}" from ${c.rootKind} conflicts with claims from: ${roots}.`,
+          extensionId,
+          occurredAt,
+        });
+      }
+      // Highest precedence wins; a tie at the top drops every conflicting
+      // candidate so neither side silently shadows the other.
+      const top = Math.max(...identityGroup.map(precedenceScore));
+      const winners = identityGroup.filter((c) => precedenceScore(c) === top);
+      if (winners.length === 1) {
+        survivors.push(winners[0]);
+      }
     }
   }
 
@@ -116,26 +137,37 @@ export function resolveConflicts(input: ResolveConflictsInput): ResolveConflicts
 
   const availableContributions: AvailableContribution[] = [];
   for (const group of byContributionKey.values()) {
-    if (group.length === 1) {
-      availableContributions.push(toAvailable(group[0]));
-      continue;
-    }
-    const { type, id } = group[0].contribution;
-    const claimants = group.map((g) => `${g.owner.extensionId}@${g.owner.rootKind}`).join(", ");
-    for (const { owner } of group) {
-      diagnostics.push({
-        code: "contribution.identity.conflict",
-        severity: "warn",
-        message: `Contribution "${type}/${id}" claimed by multiple Extensions: ${claimants}.`,
-        extensionId: owner.extensionId,
-        contributionRef: { type, id },
-        occurredAt,
-      });
-    }
-    const top = Math.max(...group.map((g) => precedenceScore(g.owner)));
-    const winners = group.filter((g) => precedenceScore(g.owner) === top);
-    if (winners.length === 1) {
-      availableContributions.push(toAvailable(winners[0]));
+    const projectLocalGroups = groupProjectLocalByRoot(group.map((item) => item.owner));
+    const contributionGroups = projectLocalGroups
+      ? Array.from(projectLocalGroups.keys()).map((rootId) =>
+          group.filter((item) => item.owner.rootId === rootId)
+        )
+      : [group];
+
+    for (const contributionGroup of contributionGroups) {
+      if (contributionGroup.length === 1) {
+        availableContributions.push(toAvailable(contributionGroup[0]));
+        continue;
+      }
+      const { type, id } = contributionGroup[0].contribution;
+      const claimants = contributionGroup
+        .map((g) => `${g.owner.extensionId}@${g.owner.rootKind}`)
+        .join(", ");
+      for (const { owner } of contributionGroup) {
+        diagnostics.push({
+          code: "contribution.identity.conflict",
+          severity: "warn",
+          message: `Contribution "${type}/${id}" claimed by multiple Extensions: ${claimants}.`,
+          extensionId: owner.extensionId,
+          contributionRef: { type, id },
+          occurredAt,
+        });
+      }
+      const top = Math.max(...contributionGroup.map((g) => precedenceScore(g.owner)));
+      const winners = contributionGroup.filter((g) => precedenceScore(g.owner) === top);
+      if (winners.length === 1) {
+        availableContributions.push(toAvailable(winners[0]));
+      }
     }
   }
 

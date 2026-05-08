@@ -11,6 +11,7 @@ import {
   discoverExtensions,
   type ExtensionRootDescriptor,
 } from "./extensionDiscoveryService";
+import { MAX_FILE_SIZE } from "@/node/services/tools/fileCommon";
 import type { GrantRecord } from "@/common/extensions/globalExtensionState";
 
 const FROZEN_NOW = 1_700_000_000_000;
@@ -510,6 +511,38 @@ describe("discoverExtensions — failure modes", () => {
     const symlinkDiag = ext.diagnostics.find((d) => d.code === "contribution.body.invalid");
     expect(symlinkDiag).toBeDefined();
     expect(symlinkDiag?.contributionRef).toMatchObject({ type: "skills", id: "demo" });
+  });
+
+  test("oversized Contributed Path is rejected before body read", async () => {
+    await writeRootPackage(tempDir, { "@author/big": "0.1.0" });
+    const pkgPath = path.join(tempDir, "node_modules", "@author", "big");
+    await writePackage(
+      pkgPath,
+      {
+        name: "@author/big",
+        mux: {
+          manifestVersion: 1,
+          id: "author.big",
+          contributes: { skills: [{ id: "demo", body: "SKILL.md" }] },
+        },
+      },
+      { "SKILL.md": "x".repeat(MAX_FILE_SIZE + 1) }
+    );
+
+    const snapshot = await discoverExtensions({
+      roots: [rootDescriptor({ rootId: "ug", kind: "user-global", path: tempDir })],
+      state: {
+        isEnabled: () => true,
+        getGrantRecord: () => SAMPLE_GRANT,
+      },
+      now: FROZEN_NOW,
+    });
+
+    const ext = snapshot.roots[0].extensions[0];
+    expect(ext.activated).toBe(false);
+    expect(ext.contributions[0].activated).toBe(false);
+    const sizeDiag = ext.diagnostics.find((d) => d.code === "contribution.body.invalid");
+    expect(sizeDiag?.message).toContain("File is too large");
   });
 
   test("per-root timeout produces failed state with root.discovery.timeout error", async () => {

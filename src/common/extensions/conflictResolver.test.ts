@@ -93,6 +93,31 @@ describe("resolveConflicts — Extension Identity Conflict", () => {
     }
   });
 
+  test("same extension identity in different project-local roots is scoped per project", () => {
+    const result = resolveConflicts(
+      input([
+        {
+          extensionId: "publisher.foo",
+          rootKind: "project-local",
+          rootId: "project-local:/repo-a",
+          contributions: [{ type: "skills", id: "a" }],
+        },
+        {
+          extensionId: "publisher.foo",
+          rootKind: "project-local",
+          rootId: "project-local:/repo-b",
+          contributions: [{ type: "skills", id: "b" }],
+        },
+      ])
+    );
+
+    expect(result.diagnostics).toEqual([]);
+    expect(result.availableContributions.map((c) => `${c.rootId}:${c.id}`).sort()).toEqual([
+      "project-local:/repo-a:a",
+      "project-local:/repo-b:b",
+    ]);
+  });
+
   test("identity tie at the same precedence level yields zero contributions from any candidate", () => {
     const result = resolveConflicts(
       input([
@@ -227,6 +252,31 @@ describe("resolveConflicts — Contribution Identity Conflict", () => {
     // Each conflicting candidate is named via extensionId on its diagnostic.
     const namedExtensions = conflicts.map((d) => d.extensionId).sort();
     expect(namedExtensions).toEqual(["publisher.bar", "publisher.foo"]);
+  });
+
+  test("same contribution identity in different project-local roots is scoped per project", () => {
+    const result = resolveConflicts(
+      input([
+        {
+          extensionId: "publisher.foo-a",
+          rootKind: "project-local",
+          rootId: "project-local:/repo-a",
+          contributions: [{ type: "skills", id: "shared-skill" }],
+        },
+        {
+          extensionId: "publisher.foo-b",
+          rootKind: "project-local",
+          rootId: "project-local:/repo-b",
+          contributions: [{ type: "skills", id: "shared-skill" }],
+        },
+      ])
+    );
+
+    expect(result.diagnostics).toEqual([]);
+    expect(result.availableContributions.map((c) => `${c.rootId}:${c.id}`).sort()).toEqual([
+      "project-local:/repo-a:shared-skill",
+      "project-local:/repo-b:shared-skill",
+    ]);
   });
 
   test("contribution-id collision tied at same precedence drops both contributions", () => {

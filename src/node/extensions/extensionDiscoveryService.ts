@@ -10,6 +10,7 @@ import {
 } from "@/common/extensions/manifestValidator";
 import type { GrantRecord } from "@/common/extensions/globalExtensionState";
 import { ensureExtensionPathContained } from "@/node/extensions/extensionPathContainment";
+import { validateFileSize } from "@/node/services/tools/fileCommon";
 import { hasErrorCode } from "@/node/services/tools/skillFileUtils";
 
 export const PER_ROOT_TIMEOUT_MS_DEFAULT = 10_000;
@@ -510,6 +511,55 @@ async function activateContribution(
       code: "contribution.body.invalid",
       severity: "warn",
       message: `Body path for "${contribution.type}/${contribution.id}" is invalid: ${containResult.error.message}`,
+      extensionId,
+      contributionRef: { type: contribution.type, index: validated.index, id: contribution.id },
+      occurredAt: ctx.now,
+    });
+    return { contribution, diagnostics };
+  }
+
+  const statResult = await withTimeout(
+    fsPromises.stat(containResult.value.realPath).then(
+      (v) => ({ ok: true as const, value: v }),
+      (err: unknown) => ({
+        ok: false as const,
+        error: err instanceof Error ? err : new Error(String(err)),
+      })
+    ),
+    ctx.perFileTimeoutMs
+  );
+  if (statResult === TIMEOUT_SENTINEL) {
+    diagnostics.push({
+      code: "contribution.body.timeout",
+      severity: "error",
+      message: `Reading body for "${contribution.type}/${contribution.id}" exceeded the ${ctx.perFileTimeoutMs}ms timeout.`,
+      extensionId,
+      contributionRef: { type: contribution.type, index: validated.index, id: contribution.id },
+      occurredAt: ctx.now,
+    });
+    return { contribution, diagnostics };
+  }
+  if (!statResult.ok) {
+    diagnostics.push({
+      code: "contribution.body.invalid",
+      severity: "warn",
+      message: `Failed to stat body for "${contribution.type}/${contribution.id}": ${statResult.error.message}`,
+      extensionId,
+      contributionRef: { type: contribution.type, index: validated.index, id: contribution.id },
+      occurredAt: ctx.now,
+    });
+    return { contribution, diagnostics };
+  }
+  const sizeValidation = validateFileSize({
+    size: statResult.value.size,
+    modifiedTime: statResult.value.mtime,
+    isDirectory: statResult.value.isDirectory(),
+  });
+  if (sizeValidation) {
+    diagnostics.push({
+      code: "contribution.body.invalid",
+      severity: "warn",
+      message: `Body for "${contribution.type}/${contribution.id}" is invalid: ${sizeValidation.error}`,
       extensionId,
       contributionRef: { type: contribution.type, index: validated.index, id: contribution.id },
       occurredAt: ctx.now,
