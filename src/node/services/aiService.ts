@@ -1208,6 +1208,10 @@ export class AIService extends EventEmitter {
               return desktopCapabilityPromise;
             };
 
+      const extensionSkills = this.getExtensionSkillSources
+        ? Array.from(this.getExtensionSkillSources(metadata.projectPath))
+        : undefined;
+
       const buildStreamSystemContextForAdvisor = (advisorToolAvailable: boolean) =>
         buildStreamSystemContext({
           runtime,
@@ -1225,6 +1229,7 @@ export class AIService extends EventEmitter {
           mcpServers,
           muxScope,
           loadDesktopCapability,
+          extensionSkills,
           advisorToolAvailable,
         });
 
@@ -1594,9 +1599,7 @@ export class AIService extends EventEmitter {
           // Mirrors agentSession's slash-skill dispatch: the model's
           // agent_skill_read tool needs the same extension-skill list so
           // /skill-name and tool-call resolution stay in sync.
-          extensionSkills: this.getExtensionSkillSources
-            ? Array.from(this.getExtensionSkillSources(metadata.projectPath))
-            : undefined,
+          extensionSkills,
           // Trust gating: only run hooks/scripts when the full shared workspace runtime is trusted.
           trusted: sharedExecutionTrusted,
         },
