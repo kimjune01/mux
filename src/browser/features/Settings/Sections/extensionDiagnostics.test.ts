@@ -319,7 +319,7 @@ describe("logSnapshotDiagnostics", () => {
     expect(infos).toHaveLength(1);
   });
 
-  test("SupportLevelInspectionOnly: logs at info for non-skill/non-agent contributions", () => {
+  test("SupportLevelInspectionOnly: logs at info for non-skill contributions", () => {
     const ext = makeExtension({
       manifest: {
         manifestVersion: 1,
@@ -331,7 +331,8 @@ describe("logSnapshotDiagnostics", () => {
         requestedPermissions: [],
         contributions: [
           { type: "themes", id: "demo.theme", index: 0, descriptor: {} },
-          { type: "skills", id: "demo.skill", index: 1, descriptor: {} },
+          { type: "agents", id: "demo-agent", index: 1, descriptor: {} },
+          { type: "skills", id: "demo.skill", index: 2, descriptor: {} },
         ],
       },
     });
@@ -342,9 +343,12 @@ describe("logSnapshotDiagnostics", () => {
         logFields(c).kind === "support-level-inspection-only" &&
         logFields(c).code === "contribution.support_level.inspection_only"
     );
-    // Only the theme contribution is inspection-only; skills is capability-consumed.
-    expect(infos).toHaveLength(1);
-    expect(logFields(infos[0]).contributionId).toBe("demo.theme");
+    // Theme and agent contributions are inspection-only; skills is capability-consumed.
+    expect(infos).toHaveLength(2);
+    expect(infos.map((info) => logFields(info).contributionId).sort()).toEqual([
+      "demo-agent",
+      "demo.theme",
+    ]);
   });
 
   test("structured fields: every entry carries component=extensions plus rootId, extensionId, contributionId, code", () => {

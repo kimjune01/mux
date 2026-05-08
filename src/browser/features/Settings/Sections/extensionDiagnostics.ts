@@ -31,9 +31,8 @@ export type DiagnosticKind =
 const ROOT_FAILURE_CODES = new Set(["root.discovery.timeout", "root.package.invalid"]);
 
 // v1 contribution types that are capability-consumed end-to-end. Anything else
-// (theme, layout, runtime preset, command) is inspection-only in v1, mirroring
-// the support level rendered on the per-extension card.
-const AVAILABLE_TYPES = new Set(["skills", "agents"]);
+// is inspection-only in v1, mirroring the support level rendered on the card.
+const AVAILABLE_TYPES = new Set(["skills"]);
 
 const EXTENSION_INVALID_CODES = new Set([
   "manifest.invalid",
