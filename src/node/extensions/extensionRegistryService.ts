@@ -337,11 +337,14 @@ export class ExtensionRegistry {
       // post-grant `driftStatus` reads `fresh` instead of inheriting the
       // empty/wrong value the frontend sent.
       const manifestRequested = this.lookupLiveRequestedPermissions(scope, extensionId);
+      if (manifestRequested === undefined) {
+        throw new Error(
+          `Cannot grant permissions for ${extensionId}: Extension is not installed in the requested scope.`
+        );
+      }
       const normalized: GrantRecord = {
         ...grant,
-        requestedPermissionsHash: hashRequestedPermissions(
-          manifestRequested ?? grant.grantedPermissions
-        ),
+        requestedPermissionsHash: hashRequestedPermissions(manifestRequested),
       };
       if (scope.kind === "global") {
         await this.options.globalState.setGrant(extensionId, normalized);
@@ -353,9 +356,8 @@ export class ExtensionRegistry {
   }
 
   // Reads the current snapshot to find the live manifest's normalized
-  // requestedPermissions for `extensionId`. Returns undefined if no live
-  // discovery has run yet — `setGrant` then falls back to hashing the
-  // grantedPermissions, which is equivalent under v1's all-or-nothing grants.
+  // requestedPermissions for `extensionId`. Grants require a live manifest so
+  // callers cannot pre-approve a package that has not been installed/reviewed.
   private lookupLiveRequestedPermissions(
     scope: ExtensionScope,
     extensionId: string

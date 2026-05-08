@@ -615,6 +615,21 @@ describe("ExtensionRegistry — state transitions", () => {
     expect(descs[0].unavailableReasons).toContain("ungranted");
   });
 
+  test("setGrant rejects extensions missing from the live scope", async () => {
+    await env.registry.reload();
+
+    let error: unknown;
+    try {
+      await env.registry.setGrant({ kind: "global" }, "author.missing", SAMPLE_GRANT);
+    } catch (err) {
+      error = err;
+    }
+
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toMatch(/not installed in the requested scope/);
+    expect(env.globalState.load().state.extensions["author.missing"]?.grant).toBeUndefined();
+  });
+
   // The frontend Consent Shortcut sends `requestedPermissionsHash: ""` because
   // the renderer can't reproduce the canonical SHA-256. setGrant must rewrite
   // it against the live manifest so the very next reload reads `driftStatus:
