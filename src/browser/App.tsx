@@ -188,6 +188,7 @@ function AppInner() {
 
   const [isMultiProjectWorkspaceModalOpen, setMultiProjectWorkspaceModalOpen] = useState(false);
   const multiProjectWorkspacesEnabled = useExperimentValue(EXPERIMENT_IDS.MULTI_PROJECT_WORKSPACES);
+  const extensionPlatformEnabled = useExperimentValue(EXPERIMENT_IDS.EXTENSION_PLATFORM);
 
   // Left sidebar is drag-resizable (mirrors RightSidebar). Width is persisted globally;
   // collapse remains a separate toggle and the drag handle is hidden in mobile-touch overlay mode.
@@ -782,7 +783,7 @@ function AppInner() {
     return unregister;
   }, [registerSource, workspaceStore]);
 
-  useExtensionsPaletteSource(openSettings);
+  useExtensionsPaletteSource(extensionPlatformEnabled ? openSettings : undefined);
 
   // Handle keyboard shortcuts
   useEffect(() => {

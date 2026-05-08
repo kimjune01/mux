@@ -301,6 +301,49 @@ describe("agent_skill_read_file", () => {
     }
   });
 
+  it("allows reading files from extension-contributed skills", async () => {
+    using tempDir = new TestTempDir("test-agent-skill-read-file-extension");
+    const skillDir = path.join(tempDir.path, "extension-skill");
+    await fs.mkdir(skillDir, { recursive: true });
+    const skillFilePath = path.join(skillDir, "SKILL.md");
+    await fs.writeFile(
+      skillFilePath,
+      "---\nname: mux-extensions\ndescription: Demo extension skill\n---\nBody",
+      "utf-8"
+    );
+    await fs.writeFile(path.join(skillDir, "notes.md"), "extension notes", "utf-8");
+
+    const tool = createAgentSkillReadFileTool(
+      createTestToolConfig(tempDir.path, {
+        extensionSkills: [
+          {
+            name: "mux-extensions",
+            displayName: "Mux Extensions",
+            description: "Demo extension skill",
+            advertise: true,
+            bodyAbsolutePath: skillFilePath,
+            extensionId: "mux.platformdemo",
+          },
+        ],
+      })
+    );
+
+    const raw: unknown = await Promise.resolve(
+      tool.execute!(
+        { name: "mux-extensions", filePath: "notes.md", offset: 1, limit: 5 },
+        mockToolCallOptions
+      )
+    );
+
+    const parsed = AgentSkillReadFileToolResultSchema.safeParse(raw);
+    expect(parsed.success).toBe(true);
+    if (!parsed.success) throw new Error(parsed.error.message);
+    expect(parsed.data.success).toBe(true);
+    if (parsed.data.success) {
+      expect(parsed.data.content).toContain("extension notes");
+    }
+  });
+
   it("allows reading global skill files on disk in global-scope workspace", async () => {
     using tempDir = new TestTempDir("test-agent-skill-read-file-global");
     const previousMuxRoot = process.env.MUX_ROOT;

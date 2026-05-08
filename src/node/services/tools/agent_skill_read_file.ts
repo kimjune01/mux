@@ -1,3 +1,4 @@
+import * as fs from "node:fs/promises";
 import { tool } from "ai";
 
 import type { AgentSkillReadFileToolResult } from "@/common/types/tools";
@@ -152,6 +153,34 @@ export const createAgentSkillReadFileTool: ToolFactory = (config: ToolConfigurat
             offset,
             limit,
           });
+        }
+
+        if (resolvedSkill.package.scope === "extension") {
+          try {
+            const { resolvedPath } = await resolveContainedSkillFilePath(
+              resolvedSkill.skillDir,
+              filePath
+            );
+            const stat = await fs.stat(resolvedPath);
+            const sizeValidation = validateFileSize({
+              size: stat.size,
+              modifiedTime: stat.mtime,
+              isDirectory: stat.isDirectory(),
+            });
+            if (sizeValidation) {
+              return { success: false, error: sizeValidation.error };
+            }
+            const content = await fs.readFile(resolvedPath, "utf8");
+            return readContentWithFileReadLimits({
+              fullContent: content,
+              fileSize: stat.size,
+              modifiedTime: stat.mtime.toISOString(),
+              offset,
+              limit,
+            });
+          } catch (error) {
+            return { success: false, error: getErrorMessage(error) };
+          }
         }
 
         const skillRuntime = resolvedSkill.sourceRuntime;

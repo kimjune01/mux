@@ -1,3 +1,4 @@
+import * as path from "node:path";
 import * as fs from "node:fs/promises";
 
 import type { Runtime } from "@/node/runtime/Runtime";
@@ -711,7 +712,7 @@ export async function readAgentSkill(
       }
       return {
         package: validated.data,
-        skillDir: `<extension:${name}>`,
+        skillDir: path.dirname(extensionSkill.bodyAbsolutePath),
         sourceRuntime: null,
       };
     } catch (error) {

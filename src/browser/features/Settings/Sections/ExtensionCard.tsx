@@ -710,7 +710,7 @@ export const ExtensionCard: React.FC<ExtensionCardProps> = ({
                   <Button
                     variant="default"
                     size="sm"
-                    disabled={busy || inspectionOnly}
+                    disabled={busy}
                     onClick={() => onQuickSetup(extension.rootId, extension.extensionId)}
                     aria-label="Quick setup with consent shortcut"
                   >
