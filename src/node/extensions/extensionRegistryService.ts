@@ -673,8 +673,9 @@ function collectUnavailableReasons(
 }
 
 function staleRecordKey(rootId: string, rootKind: RootKind, extensionId: string): string {
-  const scopeId = rootKind === "project-local" ? rootId : STALE_GLOBAL_ROOT_ID;
-  return `${scopeId}\0${extensionId}`;
+  if (rootKind === "project-local") return `${rootId}\0${extensionId}`;
+  if (rootKind === "user-global") return `${STALE_GLOBAL_ROOT_ID}\0${extensionId}`;
+  return `bundled\0${extensionId}`;
 }
 
 function computeStaleRecords(

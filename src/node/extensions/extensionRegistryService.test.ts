@@ -972,6 +972,44 @@ describe("ExtensionRegistry — stale records", () => {
     }
   });
 
+  test("global stale records remain visible when the same extension is live only as bundled", async () => {
+    const extensionId = "mux.platformdemo";
+    const bundledRoot: ExtensionRootDescriptor = {
+      rootId: "bundled",
+      kind: "bundled",
+      path: "/fake/bundled",
+    };
+    const env = await createTestExtensionRegistry({
+      roots: () => [bundledRoot],
+      discoverFn: () => ({
+        generatedAt: FROZEN_NOW,
+        roots: [
+          makeRoot(bundledRoot, [
+            makeExtension({
+              extensionId,
+              rootId: bundledRoot.rootId,
+              rootKind: bundledRoot.kind,
+              packageName: "@coder/mux-extension-platform-demo",
+              contributions: [{ type: "skills", id: "mux-extensions" }],
+            }),
+          ]),
+        ],
+      }),
+      now: () => FROZEN_NOW,
+    });
+    try {
+      await env.globalState.setGrant(extensionId, SAMPLE_GRANT);
+      await env.registry.reload();
+
+      const staleRecords = env.registry.getStaleRecords();
+      expect(staleRecords).toHaveLength(1);
+      expect(staleRecords[0]?.scope).toBe("global");
+      expect(staleRecords[0]?.extensionId).toBe(extensionId);
+    } finally {
+      await env.cleanup();
+    }
+  });
+
   test("project-local stale records remain visible when the same extension is live globally", async () => {
     const projectPath = path.join(os.tmpdir(), `mux-stale-project-${Date.now()}`);
     const userRoot: ExtensionRootDescriptor = {

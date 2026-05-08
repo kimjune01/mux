@@ -316,6 +316,16 @@ describe("ExtensionCard", () => {
     expect(view.getByLabelText("Revoke grant")).toBeTruthy();
   });
 
+  test("bundled extensions show policy-granted state instead of revoke", () => {
+    const view = renderCard(
+      makeExtension({ rootKind: "bundled" }),
+      makePermissions({ driftStatus: null })
+    );
+    fireEvent.click(view.getByText("Demo Extension").closest("button")!);
+    expect(view.getByText("Policy-granted")).toBeTruthy();
+    expect(view.queryByLabelText("Revoke grant")).toBeNull();
+  });
+
   test("inspectionOnly disables every action button", () => {
     const view = renderCard(makeExtension(), makePermissions(), true);
     fireEvent.click(view.getByText("Demo Extension").closest("button")!);
