@@ -134,6 +134,7 @@ export class ServiceContainer {
   public readonly desktopSessionManager: DesktopSessionManager;
   public readonly desktopTokenManager: DesktopTokenManager;
   public readonly desktopBridgeServer: DesktopBridgeServer;
+  private readonly unsubscribeExtensionPolicyChanged: () => void;
   private readonly extensionRootWatcher: ExtensionRootWatcher;
   public readonly extensionRegistry: ExtensionRegistry;
   public readonly sshPromptService = new SshPromptService();
@@ -335,6 +336,12 @@ export class ServiceContainer {
       isEnabled: () =>
         this.experimentsService.isExperimentEnabled(EXPERIMENT_IDS.EXTENSION_PLATFORM) &&
         this.policyService.isExtensionPlatformAllowed(),
+    });
+    // Governor policy can disable the platform after startup; reload re-runs the kill switch immediately.
+    this.unsubscribeExtensionPolicyChanged = this.policyService.onPolicyChanged(() => {
+      void this.extensionRegistry.reload().catch((error: unknown) => {
+        log.warn("Extension registry policy reload failed", { error });
+      });
     });
     this.extensionRootWatcher = new ExtensionRootWatcher({
       onChange: () => {
@@ -600,6 +607,7 @@ export class ServiceContainer {
     await this.browserBridgeServer.stop();
     this.browserSessionStateHub.dispose();
     this.browserBridgeTokenManager.dispose();
+    this.unsubscribeExtensionPolicyChanged();
     this.extensionRootWatcher.close();
     await this.analyticsService.dispose();
     await this.telemetryService.shutdown();
@@ -625,6 +633,7 @@ export class ServiceContainer {
     await this.browserBridgeServer.stop();
     this.browserSessionStateHub.dispose();
     this.browserBridgeTokenManager.dispose();
+    this.unsubscribeExtensionPolicyChanged();
     this.extensionRootWatcher.close();
     await this.analyticsService.dispose();
     this.policyService.dispose();

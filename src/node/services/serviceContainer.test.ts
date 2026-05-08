@@ -1,9 +1,10 @@
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
-import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { MULTI_PROJECT_CONFIG_KEY } from "@/common/constants/multiProject";
 import { Config } from "@/node/config";
+import { PolicyService } from "./policyService";
 import { ServiceContainer } from "./serviceContainer";
 
 describe("ServiceContainer", () => {
@@ -75,6 +76,33 @@ describe("ServiceContainer", () => {
         parentWorkspaceId: "parent-workspace",
       }
     );
+  });
+
+  it("reloads the extension registry when Governor policy changes", async () => {
+    let policyChanged: (() => void) | undefined;
+    const unsubscribe = mock(() => undefined);
+    const onPolicyChangedSpy = spyOn(PolicyService.prototype, "onPolicyChanged").mockImplementation(
+      (callback) => {
+        policyChanged = callback;
+        return unsubscribe;
+      }
+    );
+
+    try {
+      services = new ServiceContainer(config);
+      const reloadSpy = spyOn(services.extensionRegistry, "reload").mockImplementation(() =>
+        Promise.resolve(undefined)
+      );
+
+      policyChanged?.();
+
+      expect(reloadSpy).toHaveBeenCalledTimes(1);
+      await services.dispose();
+      services = undefined;
+      expect(unsubscribe).toHaveBeenCalled();
+    } finally {
+      onPolicyChangedSpy.mockRestore();
+    }
   });
 
   it("exposes desktopSessionManager in the ORPC context", () => {
