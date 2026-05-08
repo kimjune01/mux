@@ -368,7 +368,7 @@ export class ExtensionRegistry {
     });
   }
 
-  async setGrant(scope: ExtensionScope, extensionId: string, grant: GrantRecord): Promise<void> {
+  async setGrant(scope: ExtensionScope, extensionId: string, _grant: GrantRecord): Promise<void> {
     return this.enqueue(async () => {
       // The backend is authoritative for `requestedPermissionsHash`: the
       // frontend can't reproduce the canonical SHA-256 without a Node
@@ -381,15 +381,16 @@ export class ExtensionRegistry {
       if (!this.liveSnapshot) {
         await this.runReload();
       }
-      const manifestRequested = this.lookupLiveRequestedPermissions(scope, extensionId);
-      if (manifestRequested === undefined) {
+      const liveGrantMaterial = this.lookupLiveGrantMaterial(scope, extensionId);
+      if (liveGrantMaterial === undefined) {
         throw new Error(
           `Cannot grant permissions for ${extensionId}: Extension is not installed in the requested scope.`
         );
       }
       const normalized: GrantRecord = {
-        ...grant,
-        requestedPermissionsHash: hashRequestedPermissions(manifestRequested),
+        grantedPermissions: [...liveGrantMaterial.requestedPermissions],
+        approvedDistributionIdentity: liveGrantMaterial.approvedDistributionIdentity,
+        requestedPermissionsHash: hashRequestedPermissions(liveGrantMaterial.requestedPermissions),
       };
       if (scope.kind === "global") {
         await this.options.globalState.setGrant(extensionId, normalized);
@@ -400,13 +401,18 @@ export class ExtensionRegistry {
     });
   }
 
-  // Reads the current snapshot to find the live manifest's normalized
-  // requestedPermissions for `extensionId`. Grants require a live manifest so
-  // callers cannot pre-approve a package that has not been installed/reviewed.
-  private lookupLiveRequestedPermissions(
+  // Reads the current snapshot to find the live manifest fields for
+  // `extensionId`. Grants require a live manifest so callers cannot
+  // pre-approve a package that has not been installed/reviewed.
+  private lookupLiveGrantMaterial(
     scope: ExtensionScope,
     extensionId: string
-  ): readonly string[] | undefined {
+  ):
+    | {
+        requestedPermissions: readonly string[];
+        approvedDistributionIdentity: { name: string; version: string };
+      }
+    | undefined {
     const snapshot = this.liveSnapshot;
     if (!snapshot) return undefined;
     for (const root of snapshot.roots) {
@@ -420,7 +426,10 @@ export class ExtensionRegistry {
           if (ext.rootKind !== "project-local") continue;
           if (projectPathFromProjectLocalRoot(root) !== scope.projectPath) continue;
         }
-        return ext.manifest.requestedPermissions;
+        return {
+          requestedPermissions: ext.manifest.requestedPermissions,
+          approvedDistributionIdentity: { name: ext.packageName, version: ext.packageVersion },
+        };
       }
     }
     return undefined;

@@ -1010,12 +1010,33 @@ describe("ExtensionRegistry — state transitions", () => {
     expect(env.registry.getSnapshot()?.roots[0].extensions[0].extensionId).toBe("author.skill");
   });
 
+  test("setGrant replaces stale payload fields with live manifest fields", async () => {
+    await env.registry.reload();
+    await env.registry.setGrant(
+      { kind: "global", rootId: "user-global", rootKind: "user-global" },
+      "author.skill",
+      {
+        grantedPermissions: [],
+        approvedDistributionIdentity: { name: "@stale/package", version: "9.9.9" },
+        requestedPermissionsHash: "stale",
+      }
+    );
+
+    const persisted = env.globalState.load().state.extensions["author.skill"]?.grant;
+    expect(persisted).toEqual({
+      grantedPermissions: ["skill.register"],
+      approvedDistributionIdentity: { name: "@author/skill", version: "0.1.0" },
+      requestedPermissionsHash: hashRequestedPermissions(["skill.register"]),
+    });
+  });
+
   test("package rename drift blocks the Capability Path until re-grant", async () => {
     await env.registry.setEnabled({ kind: "global" }, "author.skill", true);
-    await env.registry.setGrant({ kind: "global" }, "author.skill", {
+    await env.globalState.setGrant("author.skill", {
       ...SAMPLE_GRANT,
       approvedDistributionIdentity: { name: "@renamed/skill", version: "0.1.0" },
     });
+    await env.registry.reload();
 
     expect(env.registry.getContributions("skills")).toEqual([]);
     const descs = env.registry.getDescriptors("skills");
