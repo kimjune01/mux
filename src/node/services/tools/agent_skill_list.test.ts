@@ -477,10 +477,7 @@ describe("agent_skill_list", () => {
           ],
         })
       );
-      const advertised = (await tool.execute!(
-        {},
-        mockToolCallOptions
-      )) as AgentSkillListToolResult;
+      const advertised = (await tool.execute!({}, mockToolCallOptions)) as AgentSkillListToolResult;
       expect(advertised.success).toBe(true);
       if (!advertised.success) return;
       expect(getSkill(advertised.skills, "mux-extensions")).toMatchObject({

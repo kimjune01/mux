@@ -50,7 +50,10 @@ export class ExtensionRootWatcher {
   constructor(options: ExtensionRootWatcherOptions) {
     this.onChange = options.onChange;
     this.debounceMs = options.debounceMs ?? ROOT_WATCHER_DEBOUNCE_MS_DEFAULT;
-    this.watchFn = options.watchFn ?? fs.watch;
+    this.watchFn =
+      options.watchFn ??
+      ((target, watchOptions, listener) =>
+        fs.watch(target, { ...watchOptions, encoding: "utf8" }, listener));
     this.log = options.log ?? defaultLog;
   }
 

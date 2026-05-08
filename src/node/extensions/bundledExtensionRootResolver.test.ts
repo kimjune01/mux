@@ -142,7 +142,13 @@ describe("resolveBundledExtensionRoot — packaged fixture filesystem", () => {
     expect(await pathExists(result.path)).toBe(true);
     expect(
       await pathExists(
-        path.join(result.path, "node_modules", "@coder", "mux-extension-platform-demo", "package.json")
+        path.join(
+          result.path,
+          "node_modules",
+          "@coder",
+          "mux-extension-platform-demo",
+          "package.json"
+        )
       )
     ).toBe(true);
   });

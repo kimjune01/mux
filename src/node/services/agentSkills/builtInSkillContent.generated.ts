@@ -375,11 +375,6 @@ export const BUILTIN_SKILL_FILES: Record<string, Record<string, string>> = {
       "",
       "Many tasks involve reading and writing from GitHub, prefer the `gh` CLI over web search and manual curl requests when helping the User.",
       "",
-      "## Code Changes",
-      "",
-      "Before making any changes to the code, you must read the `tdd` skill.",
-      "After you're done with changing the code, you must apply the `deslop` and `code-simplifier` skills.",
-      "",
     ].join("\n"),
     "references/docs/agents/agent-skills.mdx": [
       "---",
