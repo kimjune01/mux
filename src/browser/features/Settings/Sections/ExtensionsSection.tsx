@@ -37,6 +37,7 @@ import { ExtensionCard, StaleRecordCard } from "./ExtensionCard";
 import { ExtensionsCheatSheetModal } from "./ExtensionsCheatSheetModal";
 import { logSnapshotDiagnostics, rootSubsectionDiagnostics } from "./extensionDiagnostics";
 
+type ExtensionDiagnostic = z.infer<typeof extensionRegistrySchemas.ExtensionDiagnosticSchema>;
 type RegistrySnapshot = z.infer<typeof extensionRegistrySchemas.RegistrySnapshotSchema>;
 type RootDiscoveryResult = z.infer<typeof extensionRegistrySchemas.RootDiscoveryResultSchema>;
 type RootKind = z.infer<typeof extensionRegistrySchemas.RootKindSchema>;
@@ -134,6 +135,7 @@ interface RootSubsectionProps extends ExtensionActionHandlers {
   root: RootDiscoveryResult | null;
   isInitializing: boolean;
   permissions: Record<string, CalculatePermissionsResult | undefined>;
+  resolverDiagnostics: readonly ExtensionDiagnostic[];
   expandedExtensionId: string | null;
   focusedExtensionId: string | null;
   onReloadRoot: (rootId?: string) => void;
@@ -147,6 +149,7 @@ const RootSubsection: React.FC<RootSubsectionProps> = ({
   root,
   isInitializing,
   permissions,
+  resolverDiagnostics,
   expandedExtensionId,
   focusedExtensionId,
   onReloadRoot,
@@ -169,7 +172,16 @@ const RootSubsection: React.FC<RootSubsectionProps> = ({
 
   const label = ROOT_LABELS[kind];
   const rootDomId = root?.rootId ?? kind;
-  const extensions = root?.extensions ?? [];
+  const baseExtensions = root?.extensions ?? [];
+  const extensions = baseExtensions.map((ext: DiscoveredExtension) => {
+    const diagnostics: ExtensionDiagnostic[] = resolverDiagnostics.filter(
+      (diag) => diag.extensionId === ext.extensionId
+    );
+    return diagnostics.length > 0
+      ? { ...ext, diagnostics: [...ext.diagnostics, ...diagnostics] }
+      : ext;
+  });
+  const rootWithResolverDiagnostics = root ? { ...root, extensions } : null;
   const rootUntrusted = root != null && kind === "project-local" && !root.trusted;
   const rootTrusted = root != null && kind === "project-local" && root.trusted;
   const inspectionOnly = rootUntrusted;
@@ -244,7 +256,7 @@ const RootSubsection: React.FC<RootSubsectionProps> = ({
         <div id={`extensions-root-${rootDomId}`} className="space-y-2 px-3 py-3">
           {root?.path && <p className="text-muted font-mono text-xs break-all">{root.path}</p>}
 
-          <RootDiagnostics root={root} kind={kind} />
+          <RootDiagnostics root={rootWithResolverDiagnostics} kind={kind} />
 
           <RootEmptyState
             kind={kind}
@@ -1017,6 +1029,7 @@ export const ExtensionsSection: React.FC = () => {
               root={root}
               isInitializing={isInitializing}
               permissions={snapshot?.permissions ?? {}}
+              resolverDiagnostics={snapshot.resolverDiagnostics}
               expandedExtensionId={expandedExtensionId}
               focusedExtensionId={focusedExtensionId}
               onReloadRoot={(rootId) => void handleReload(rootId)}

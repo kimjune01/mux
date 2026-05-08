@@ -748,6 +748,30 @@ describe("ExtensionsSection", () => {
     expect(item?.getAttribute("data-diagnostic-severity")).toBe("error");
   });
 
+  test("resolver conflicts feed extension card status", async () => {
+    const ext = makeExtension({ enabled: true, granted: true });
+    const snapshot = makeSnapshot([
+      makeRoot({ kind: "user-global", rootId: "user-root", extensions: [ext] }),
+    ]);
+    snapshot.permissions = { [ext.extensionId]: makePermissions({ driftStatus: null }) };
+    snapshot.resolverDiagnostics = [
+      {
+        code: "contribution.identity.conflict",
+        severity: "warn",
+        message: "Contribution conflict",
+        extensionId: ext.extensionId,
+        contributionRef: { type: "skills", id: "demo.skill" },
+        occurredAt: 0,
+      },
+    ];
+    setApi(snapshot);
+
+    const view = renderSection();
+    await waitFor(() => expect(view.getByText("Conflict")).toBeTruthy());
+    fireEvent.click(view.getByText("Demo Extension"));
+    expect(view.getByText("contribution.identity.conflict")).toBeTruthy();
+  });
+
   test("ContributionInvalid: stays on the card at warn severity (not mirrored on root)", async () => {
     const ext = makeExtension({
       enabled: true,
