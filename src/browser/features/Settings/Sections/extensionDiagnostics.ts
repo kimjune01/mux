@@ -266,6 +266,7 @@ export function logSnapshotDiagnostics(snapshot: RegistrySnapshot): void {
 }
 
 function hasPendingDrift(permissions: CalculatePermissionsResult): boolean {
+  if (permissions.driftStatus === "fresh") return false;
   if (permissions.pendingNew.length > 0) return true;
   return (
     permissions.driftStatus === "permissions-changed" ||

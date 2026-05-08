@@ -30,6 +30,7 @@ function resolveRoots(snapshot: RegistrySnapshot | null): ResolvedRoots {
   let driftPending = false;
   for (const result of Object.values(snapshot.permissions)) {
     if (!result) continue;
+    if (result.driftStatus === "fresh") continue;
     if (
       result.pendingNew.length > 0 ||
       result.driftStatus === "permissions-changed" ||

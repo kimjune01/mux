@@ -147,7 +147,7 @@ describe("computeExtensionStatus", () => {
     ).toBe("enabled");
   });
 
-  test("pendingNew without grant produces pending-regrant status", () => {
+  test("fresh pending permissions keep the normal enabled status", () => {
     expect(
       computeExtensionStatus({
         extension: makeExtension(),
@@ -158,7 +158,7 @@ describe("computeExtensionStatus", () => {
         }),
         inspectionOnly: false,
       })
-    ).toBe("pending-regrant");
+    ).toBe("enabled");
   });
 
   test("blocking error without conflict/drift produces blocked status", () => {

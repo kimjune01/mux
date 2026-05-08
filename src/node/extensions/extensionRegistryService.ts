@@ -705,6 +705,7 @@ function computePermissions(
 }
 
 function requiresRegrant(permissions: CalculatePermissionsResult): boolean {
+  if (permissions.driftStatus === "fresh") return false;
   if (permissions.pendingNew.length > 0) return true;
   return (
     permissions.driftStatus === "permissions-changed" ||

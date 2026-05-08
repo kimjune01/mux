@@ -82,7 +82,7 @@ function hasBlockingError(extension: DiscoveredExtension): boolean {
 }
 
 function requiresRegrant(permissions: CalculatePermissionsResult | null): boolean {
-  if (!permissions) return false;
+  if (!permissions || permissions.driftStatus === "fresh") return false;
   if (permissions.pendingNew.length > 0) return true;
   return (
     permissions.driftStatus === "permissions-changed" ||
