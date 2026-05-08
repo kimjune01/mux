@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { AlertTriangle, X } from "lucide-react";
 
+import { trapTabKey } from "./dialogFocus";
 import { Button } from "@/browser/components/Button/Button";
 
 export interface DestructiveConfirmDialogProps {
@@ -23,6 +24,7 @@ export const DestructiveConfirmDialog: React.FC<DestructiveConfirmDialogProps> =
   onClose,
 }) => {
   const cancelRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -52,7 +54,11 @@ export const DestructiveConfirmDialog: React.FC<DestructiveConfirmDialogProps> =
         className="bg-foreground/40 absolute inset-0"
         onClick={onClose}
       />
-      <div className="bg-background-secondary border-border-medium relative z-10 w-full max-w-md rounded-lg border shadow-lg">
+      <div
+        ref={panelRef}
+        onKeyDown={(event) => trapTabKey(panelRef.current, event)}
+        className="bg-background-secondary border-border-medium relative z-10 w-full max-w-md rounded-lg border shadow-lg"
+      >
         <div className="border-border-light flex items-start justify-between gap-3 border-b px-4 py-3">
           <div className="flex items-start gap-2">
             <AlertTriangle className="text-warning mt-0.5 h-4 w-4 shrink-0" />

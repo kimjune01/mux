@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { CheckCircle2, ShieldCheck, X } from "lucide-react";
 import type { z } from "zod";
 
+import { trapTabKey } from "./dialogFocus";
 import { Button } from "@/browser/components/Button/Button";
 import type * as schemas from "@/common/orpc/schemas/extensionRegistry";
 
@@ -49,6 +50,7 @@ export const ConsentShortcutModal: React.FC<ConsentShortcutModalProps> = ({
   onClose,
 }) => {
   const confirmButtonRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -83,7 +85,11 @@ export const ConsentShortcutModal: React.FC<ConsentShortcutModalProps> = ({
         className="bg-foreground/40 absolute inset-0"
         onClick={onClose}
       />
-      <div className="bg-background-secondary border-border-medium relative z-10 max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-lg border shadow-lg">
+      <div
+        ref={panelRef}
+        onKeyDown={(event) => trapTabKey(panelRef.current, event)}
+        className="bg-background-secondary border-border-medium relative z-10 max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-lg border shadow-lg"
+      >
         <div className="border-border-light flex items-start justify-between gap-3 border-b px-4 py-3">
           <div className="min-w-0">
             <h2 id="consent-shortcut-title" className="text-foreground text-base font-semibold">
