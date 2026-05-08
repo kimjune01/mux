@@ -999,6 +999,17 @@ describe("ExtensionRegistry — state transitions", () => {
     expect(descs[0].unavailableReasons).toContain("ungranted");
   });
 
+  test("setGrant reloads before live manifest lookup when only cache/empty live state exists", async () => {
+    await env.registry.setGrant(
+      { kind: "global", rootId: "user-global", rootKind: "user-global" },
+      "author.skill",
+      SAMPLE_GRANT
+    );
+
+    expect(env.globalState.load().state.extensions["author.skill"]?.grant).toBeDefined();
+    expect(env.registry.getSnapshot()?.roots[0].extensions[0].extensionId).toBe("author.skill");
+  });
+
   test("package rename drift blocks the Capability Path until re-grant", async () => {
     await env.registry.setEnabled({ kind: "global" }, "author.skill", true);
     await env.registry.setGrant({ kind: "global" }, "author.skill", {

@@ -378,6 +378,9 @@ export class ExtensionRegistry {
       // permission produces a `permissions-changed` drift, and so the
       // post-grant `driftStatus` reads `fresh` instead of inheriting the
       // empty/wrong value the frontend sent.
+      if (!this.liveSnapshot) {
+        await this.runReload();
+      }
       const manifestRequested = this.lookupLiveRequestedPermissions(scope, extensionId);
       if (manifestRequested === undefined) {
         throw new Error(
