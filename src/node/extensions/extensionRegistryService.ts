@@ -214,12 +214,28 @@ export class ExtensionRegistry {
         .filter((c) => c.type === "skills")
         .map((c) => `${c.rootId}\0${c.extensionId}\0${c.id}`)
     );
+    const projectLocalExtensionIds = new Set<string>();
+    if (projectPath) {
+      for (const root of this.liveSnapshot.roots) {
+        if (
+          root.kind !== "project-local" ||
+          projectPathFromProjectLocalRoot(root) !== projectPath
+        ) {
+          continue;
+        }
+        for (const ext of root.extensions) {
+          projectLocalExtensionIds.add(ext.extensionId);
+        }
+      }
+    }
     const sources: ExtensionSkillSource[] = [];
     for (const root of this.liveSnapshot.roots) {
       if (root.kind === "project-local" && projectPathFromProjectLocalRoot(root) !== projectPath) {
         continue;
       }
+      const rootShadowedByProjectLocal = root.kind !== "project-local";
       for (const ext of root.extensions) {
+        if (rootShadowedByProjectLocal && projectLocalExtensionIds.has(ext.extensionId)) continue;
         for (const contribution of ext.contributions) {
           if (contribution.type !== "skills") continue;
           if (!available.has(`${ext.rootId}\0${ext.extensionId}\0${contribution.id}`)) continue;

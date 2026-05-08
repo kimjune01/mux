@@ -692,10 +692,19 @@ export async function readAgentSkill(
   const extensionSkill = (options?.extensionSkills ?? []).find((s) => s.name === name);
   if (extensionSkill) {
     try {
+      const stat = await fs.stat(extensionSkill.bodyAbsolutePath);
+      const sizeValidation = validateFileSize({
+        size: stat.size,
+        modifiedTime: stat.mtime,
+        isDirectory: stat.isDirectory(),
+      });
+      if (sizeValidation) {
+        throw new Error(sizeValidation.error);
+      }
       const content = await fs.readFile(extensionSkill.bodyAbsolutePath, "utf8");
       const parsed = parseSkillMarkdown({
         content,
-        byteSize: Buffer.byteLength(content, "utf8"),
+        byteSize: stat.size,
         directoryName: name,
       });
       const pkg: AgentSkillPackage = {

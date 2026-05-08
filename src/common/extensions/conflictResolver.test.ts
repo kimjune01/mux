@@ -50,7 +50,7 @@ describe("resolveConflicts — no conflicts", () => {
 });
 
 describe("resolveConflicts — Extension Identity Conflict", () => {
-  test("precedence picks higher-precedence root, both candidates emit identity-conflict diagnostic", () => {
+  test("user-global and project-local identities resolve in separate project scopes", () => {
     const result = resolveConflicts(
       input([
         {
@@ -67,30 +67,12 @@ describe("resolveConflicts — Extension Identity Conflict", () => {
         },
       ])
     );
-    // Project-local wins precedence; user-global's contributions are dropped.
-    expect(result.availableContributions).toEqual([
-      {
-        type: "skills",
-        id: "project-skill",
-        extensionId: "publisher.foo",
-        rootKind: "project-local",
-        rootId: "project-local:/repo",
-      },
+
+    expect(result.diagnostics).toEqual([]);
+    expect(result.availableContributions.map((c) => `${c.rootId}:${c.id}`).sort()).toEqual([
+      "project-local:/repo:project-skill",
+      "user-global:global-skill",
     ]);
-    // Diagnostic emitted on both involved roots so the conflict is not silent.
-    const conflictDiagnostics = result.diagnostics.filter(
-      (d) => d.code === "extension.identity.conflict"
-    );
-    expect(conflictDiagnostics).toHaveLength(2);
-    for (const d of conflictDiagnostics) {
-      expect(d.severity).toBe("error");
-      expect(d.extensionId).toBe("publisher.foo");
-      expect(d.occurredAt).toBe(FROZEN_NOW);
-      expect(d.message).toContain("publisher.foo");
-      // Message lists every involved rootKind so the user can resolve.
-      expect(d.message).toContain("project-local");
-      expect(d.message).toContain("user-global");
-    }
   });
 
   test("same extension identity in different project-local roots is scoped per project", () => {
@@ -211,7 +193,7 @@ describe("resolveConflicts — Extension Identity Conflict", () => {
 });
 
 describe("resolveConflicts — Contribution Identity Conflict", () => {
-  test("two extensions claiming the same (type, id) — precedence picks one, both get a warn diagnostic", () => {
+  test("user-global and project-local contribution identities resolve in separate project scopes", () => {
     const result = resolveConflicts(
       input([
         {
@@ -228,30 +210,12 @@ describe("resolveConflicts — Contribution Identity Conflict", () => {
         },
       ])
     );
-    expect(result.availableContributions).toEqual([
-      {
-        type: "skills",
-        id: "shared-skill",
-        extensionId: "publisher.bar",
-        rootKind: "project-local",
-        rootId: "project-local:/repo",
-      },
+
+    expect(result.diagnostics).toEqual([]);
+    expect(result.availableContributions.map((c) => `${c.rootId}:${c.id}`).sort()).toEqual([
+      "project-local:/repo:shared-skill",
+      "user-global:shared-skill",
     ]);
-    const conflicts = result.diagnostics.filter((d) => d.code === "contribution.identity.conflict");
-    expect(conflicts).toHaveLength(2);
-    for (const d of conflicts) {
-      expect(d.severity).toBe("warn");
-      expect(d.message).toContain("shared-skill");
-      expect(d.message).toContain("skills");
-    }
-    // Each diagnostic's contributionRef points at the colliding contribution.
-    const refTypes = new Set(conflicts.map((d) => d.contributionRef?.type));
-    const refIds = new Set(conflicts.map((d) => d.contributionRef?.id));
-    expect(refTypes).toEqual(new Set(["skills"]));
-    expect(refIds).toEqual(new Set(["shared-skill"]));
-    // Each conflicting candidate is named via extensionId on its diagnostic.
-    const namedExtensions = conflicts.map((d) => d.extensionId).sort();
-    expect(namedExtensions).toEqual(["publisher.bar", "publisher.foo"]);
   });
 
   test("same contribution identity in different project-local roots is scoped per project", () => {
@@ -370,8 +334,8 @@ describe("resolveConflicts — Contribution Identity Conflict", () => {
         },
         {
           extensionId: "publisher.foo",
-          rootKind: "project-local",
-          rootId: "project-local:/repo",
+          rootKind: "user-global",
+          rootId: "user-global",
           contributions: [{ type: "skills", id: "alt-skill" }],
         },
         {

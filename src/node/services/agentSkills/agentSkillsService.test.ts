@@ -8,6 +8,7 @@ import { DevcontainerRuntime } from "@/node/runtime/DevcontainerRuntime";
 import { LocalRuntime } from "@/node/runtime/LocalRuntime";
 import { RemoteRuntime, type SpawnResult } from "@/node/runtime/RemoteRuntime";
 import { resolveSkillStorageContext } from "@/node/services/agentSkills/skillStorageContext";
+import { MAX_FILE_SIZE } from "@/node/services/tools/fileCommon";
 import { DisposableTempDir } from "@/node/services/tempDir";
 import {
   discoverAgentSkills,
@@ -650,6 +651,37 @@ Body content from extension
           description: "stale extension descriptor",
           advertise: true,
           bodyAbsolutePath: path.join(project.path, "missing-extension-skill.md"),
+          extensionId: "publisher.docs",
+        },
+      ],
+    });
+
+    expect(resolved.package.scope).toBe("built-in");
+  });
+
+  test("readAgentSkill falls back when an extension skill body becomes oversized", async () => {
+    using project = new DisposableTempDir("agent-skills-project");
+    using global = new DisposableTempDir("agent-skills-global");
+    using extPkg = new DisposableTempDir("agent-skills-ext");
+
+    const roots = {
+      projectRoot: path.join(project.path, ".mux", "skills"),
+      globalRoot: global.path,
+    };
+    const bodyPath = path.join(extPkg.path, "SKILL.md");
+    await fs.writeFile(bodyPath, "x".repeat(MAX_FILE_SIZE + 1), "utf-8");
+
+    const runtime = new LocalRuntime(project.path);
+    const name = SkillNameSchema.parse("mux-docs");
+    const resolved = await readAgentSkill(runtime, project.path, name, {
+      roots,
+      extensionSkills: [
+        {
+          name,
+          displayName: "Mux Docs",
+          description: "oversized extension descriptor",
+          advertise: true,
+          bodyAbsolutePath: bodyPath,
           extensionId: "publisher.docs",
         },
       ],

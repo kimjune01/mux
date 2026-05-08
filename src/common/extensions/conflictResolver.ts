@@ -46,17 +46,22 @@ function uniqueRootList(group: readonly CandidateExtension[]): string {
   return Array.from(new Set(group.map((c) => c.rootKind))).join(", ");
 }
 
-function groupProjectLocalByRoot<T extends { rootId: string; rootKind: RootKind }>(
-  group: readonly T[]
-): Map<string, T[]> | null {
-  if (!group.every((candidate) => candidate.rootKind === "project-local")) return null;
-  const byRootId = new Map<string, T[]>();
-  for (const candidate of group) {
-    const list = byRootId.get(candidate.rootId) ?? [];
-    list.push(candidate);
-    byRootId.set(candidate.rootId, list);
+function projectScopeKey(candidate: { rootId: string; rootKind: RootKind }): string {
+  return candidate.rootKind === "project-local" ? `project:${candidate.rootId}` : "global";
+}
+
+function splitByProjectScope<T>(
+  group: readonly T[],
+  getCandidate: (item: T) => { rootId: string; rootKind: RootKind }
+): T[][] {
+  const byScope = new Map<string, T[]>();
+  for (const item of group) {
+    const key = projectScopeKey(getCandidate(item));
+    const list = byScope.get(key) ?? [];
+    list.push(item);
+    byScope.set(key, list);
   }
-  return byRootId;
+  return Array.from(byScope.values());
 }
 
 export function resolveConflicts(input: ResolveConflictsInput): ResolveConflictsResult {
@@ -78,8 +83,8 @@ export function resolveConflicts(input: ResolveConflictsInput): ResolveConflicts
       survivors.push(group[0]);
       continue;
     }
-    const projectLocalGroups = groupProjectLocalByRoot(group);
-    const identityGroups = projectLocalGroups ? Array.from(projectLocalGroups.values()) : [group];
+    const hasCore = group.some((candidate) => candidate.rootKind === "bundled" && candidate.isCore);
+    const identityGroups = hasCore ? [group] : splitByProjectScope(group, (candidate) => candidate);
     for (const identityGroup of identityGroups) {
       if (identityGroup.length === 1) {
         survivors.push(identityGroup[0]);
@@ -137,12 +142,8 @@ export function resolveConflicts(input: ResolveConflictsInput): ResolveConflicts
 
   const availableContributions: AvailableContribution[] = [];
   for (const group of byContributionKey.values()) {
-    const projectLocalGroups = groupProjectLocalByRoot(group.map((item) => item.owner));
-    const contributionGroups = projectLocalGroups
-      ? Array.from(projectLocalGroups.keys()).map((rootId) =>
-          group.filter((item) => item.owner.rootId === rootId)
-        )
-      : [group];
+    const hasCore = group.some((item) => item.owner.rootKind === "bundled" && item.owner.isCore);
+    const contributionGroups = hasCore ? [group] : splitByProjectScope(group, (item) => item.owner);
 
     for (const contributionGroup of contributionGroups) {
       if (contributionGroup.length === 1) {
