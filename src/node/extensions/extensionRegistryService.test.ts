@@ -486,6 +486,56 @@ describe("ExtensionRegistry — state transitions", () => {
     expect(contribs[0]).toMatchObject({ type: "skills", id: "alpha" });
   });
 
+  test("body activation failure marks the descriptor unavailable", async () => {
+    const env = await createTestExtensionRegistry({
+      roots: () => [root],
+      discoverFn: (input) => {
+        const enabled =
+          input.state?.isEnabled?.({
+            rootId: root.rootId,
+            rootKind: root.kind,
+            extensionId: "author.skill",
+            isBundled: false,
+          }) ?? false;
+        const grant = input.state?.getGrantRecord?.({
+          rootId: root.rootId,
+          rootKind: root.kind,
+          extensionId: "author.skill",
+          isBundled: false,
+        });
+        return {
+          generatedAt: FROZEN_NOW,
+          roots: [
+            makeRoot(root, [
+              makeExtension({
+                extensionId: "author.skill",
+                rootId: root.rootId,
+                rootKind: root.kind,
+                packageName: "@author/skill",
+                enabled,
+                granted: grant !== undefined,
+                activated: false,
+                contributions: [{ type: "skills", id: "alpha", activated: false }],
+              }),
+            ]),
+          ],
+        };
+      },
+      now: () => FROZEN_NOW,
+    });
+    try {
+      await env.registry.setEnabled({ kind: "global" }, "author.skill", true);
+      await env.registry.setGrant({ kind: "global" }, "author.skill", SAMPLE_GRANT);
+
+      const descs = env.registry.getDescriptors("skills");
+      expect(descs).toHaveLength(1);
+      expect(descs[0].available).toBe(false);
+      expect(descs[0].unavailableReasons).toContain("body-failed");
+    } finally {
+      await env.cleanup();
+    }
+  });
+
   test("disable removes from Capability Path but Inspection Path retains with reason", async () => {
     await env.registry.setEnabled({ kind: "global" }, "author.skill", true);
     await env.registry.setGrant({ kind: "global" }, "author.skill", SAMPLE_GRANT);

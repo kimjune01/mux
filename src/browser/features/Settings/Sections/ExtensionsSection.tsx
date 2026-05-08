@@ -48,8 +48,6 @@ type CalculatePermissionsResult = z.infer<
 type GrantRecord = z.infer<typeof extensionRegistrySchemas.GrantRecordSchema>;
 type StaleRecord = z.infer<typeof extensionRegistrySchemas.StaleRecordSchema>;
 
-const ROOT_DISPLAY_ORDER: readonly RootKind[] = ["bundled", "user-global", "project-local"];
-
 const ROOT_LABELS: Record<RootKind, string> = {
   bundled: "Bundled",
   "user-global": "User-global",
@@ -758,10 +756,9 @@ export const ExtensionsSection: React.FC = () => {
   const orderedExtensions = useMemo(() => {
     if (!snapshot) return [] as readonly DiscoveredExtension[];
     const out: DiscoveredExtension[] = [];
-    for (const kind of ROOT_DISPLAY_ORDER) {
-      const root = snapshot.roots.find((r) => r.kind === kind);
-      if (!root) continue;
-      for (const ext of root.extensions) out.push(ext);
+    for (const section of getRootSections(snapshot)) {
+      if (!section.root) continue;
+      for (const ext of section.root.extensions) out.push(ext);
     }
     return out;
   }, [snapshot]);
@@ -769,12 +766,14 @@ export const ExtensionsSection: React.FC = () => {
   const userGlobalRoot = findRoot(snapshot, "user-global");
   const userRootMissing = userGlobalRoot != null && !userGlobalRoot.rootExists;
 
-  const projectLocalRoot = findRoot(snapshot, "project-local");
+  const firstUntrustedProjectLocalRoot = snapshot?.roots.find(
+    (root) => root.kind === "project-local" && root.rootExists && !root.trusted
+  );
 
   const handleTrustProjectLocal = useCallback(() => {
-    if (!projectLocalRoot || !projectLocalRoot.rootExists || projectLocalRoot.trusted) return;
-    void handleTrustRoot(projectLocalRoot.rootId);
-  }, [projectLocalRoot, handleTrustRoot]);
+    if (!firstUntrustedProjectLocalRoot) return;
+    void handleTrustRoot(firstUntrustedProjectLocalRoot.rootId);
+  }, [firstUntrustedProjectLocalRoot, handleTrustRoot]);
 
   // Section-local keyboard shortcuts. Listener runs only while this component
   // is mounted (i.e., the user is on the Extensions settings tab); editable
@@ -783,6 +782,7 @@ export const ExtensionsSection: React.FC = () => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
       if (isEditableElement(e.target)) return;
+      if (consentTarget || destructiveAction) return;
 
       if (matchesKeybind(e, KEYBINDS.EXTENSIONS_CHEATSHEET)) {
         e.preventDefault();
@@ -874,6 +874,8 @@ export const ExtensionsSection: React.FC = () => {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [
     cheatSheetOpen,
+    consentTarget,
+    destructiveAction,
     focusedExtensionId,
     handleEnableExtension,
     handleQuickSetup,

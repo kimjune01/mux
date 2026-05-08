@@ -292,6 +292,11 @@ export class ExtensionRegistry {
     return this.enqueue(() => this.runReload());
   }
 
+  /**
+   * Public API keeps a root-scoped shape for IPC compatibility, but the current
+   * implementation performs a full coherent reload so non-target roots don't
+   * retain stale enablement/grant state.
+   */
   async reloadRoot(rootId: string): Promise<void> {
     return this.enqueue(() => this.runReloadRoot(rootId));
   }
