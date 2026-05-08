@@ -172,6 +172,22 @@ async function resolveAgentDiscoveryContext(
   return { runtime, discoveryPath: input.projectPath!, projectPath: input.projectPath! };
 }
 
+async function trustProjectForExtensionRoot(
+  context: ORPCContext,
+  projectPath: string
+): Promise<void> {
+  await context.config.editConfig((config) => {
+    const normalizedPath = stripTrailingSlashes(projectPath);
+    let project = config.projects.get(normalizedPath);
+    if (!project) {
+      project = { workspaces: [] };
+      config.projects.set(normalizedPath, project);
+    }
+    project.trusted = true;
+    return config;
+  });
+}
+
 function isErrnoWithCode(error: unknown, code: string): boolean {
   return Boolean(error && typeof error === "object" && "code" in error && error.code === code);
 }
@@ -5180,6 +5196,7 @@ export const router = (authToken?: string) => {
         .output(schemas.extensions.trustRoot.output)
         .handler(async ({ context, input }) => {
           const scope = resolveProjectLocalExtensionScopeOrThrow(context, input.rootId);
+          await trustProjectForExtensionRoot(context, scope.projectPath);
           await context.extensionRegistry.trustRoot(scope.projectPath);
         }),
       untrustRoot: t

@@ -250,13 +250,18 @@ describe("extensions IPC — trust / untrust", () => {
     };
     env = await createTestExtensionRegistry({
       roots: async () => {
-        const trusted = await env.projectState.isRootTrusted(projectPath);
-        return [{ ...projectRoot, trusted }];
+        const projectTrusted = env.config.loadConfigOrDefault().projects.get(projectPath)?.trusted;
+        const rootTrusted = await env.projectState.isRootTrusted(projectPath);
+        return [{ ...projectRoot, trusted: projectTrusted === true && rootTrusted }];
       },
       discoverFn: stubDiscoverFn(({ roots }) => [
         makeRoot(roots[0], [], roots[0].trusted ?? false),
       ]),
       now: () => FROZEN_NOW,
+    });
+    await env.config.editConfig((config) => {
+      config.projects.set(projectPath, { workspaces: [], trusted: true });
+      return config;
     });
     // Seed initial trust so the snapshot has the root before we toggle.
     await env.projectState.setRootTrusted(projectPath, true);
@@ -267,13 +272,18 @@ describe("extensions IPC — trust / untrust", () => {
     await fs.rm(projectPath, { recursive: true, force: true });
   });
 
-  test("trustRoot flips on-disk trust and re-runs reload", async () => {
+  test("trustRoot flips on-disk trust, project trust, and re-runs reload", async () => {
     await env.projectState.setRootTrusted(projectPath, false);
+    await env.config.editConfig((config) => {
+      config.projects.set(projectPath, { workspaces: [], trusted: false });
+      return config;
+    });
     await env.registry.reload();
 
     const client = createRouterClient(router(), { context: makeContext(env) });
     await client.extensions.trustRoot({ rootId: projectRootId });
 
+    expect(env.config.loadConfigOrDefault().projects.get(projectPath)?.trusted).toBe(true);
     expect(await env.projectState.isRootTrusted(projectPath)).toBe(true);
     const snap = await client.extensions.list();
     expect(snap!.roots[0].trusted).toBe(true);
