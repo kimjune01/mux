@@ -18,6 +18,7 @@ import {
   HeartPulse,
   Puzzle,
 } from "lucide-react";
+import { usePolicy } from "@/browser/contexts/PolicyContext";
 import { useSettings } from "@/browser/contexts/SettingsContext";
 import { useOnboardingPause } from "@/browser/features/SplashScreens/SplashScreenProvider";
 import { useExperimentValue } from "@/browser/hooks/useExperiments";
@@ -126,7 +127,12 @@ export function SettingsPage(props: SettingsPageProps) {
   const onboardingPause = useOnboardingPause();
   const governorEnabled = useExperimentValue(EXPERIMENT_IDS.MUX_GOVERNOR);
   const workspaceHeartbeatsEnabled = useExperimentValue(EXPERIMENT_IDS.WORKSPACE_HEARTBEATS);
-  const extensionsPlatformEnabled = useExperimentValue(EXPERIMENT_IDS.EXTENSION_PLATFORM);
+  const extensionExperimentEnabled = useExperimentValue(EXPERIMENT_IDS.EXTENSION_PLATFORM);
+  const { status: policyStatus, policy } = usePolicy();
+  const extensionsPlatformEnabled =
+    extensionExperimentEnabled &&
+    policyStatus.state !== "blocked" &&
+    policy?.extensionPlatform !== false;
 
   // Keep routing on a valid section when an experiment-gated section is disabled.
   useEffect(() => {

@@ -3,6 +3,7 @@ import { useRouter } from "./contexts/RouterContext";
 import { useLocation, useNavigate } from "react-router-dom";
 import "./styles/globals.css";
 import { useWorkspaceContext, toWorkspaceSelection } from "./contexts/WorkspaceContext";
+import { usePolicy } from "./contexts/PolicyContext";
 import { useProjectContext } from "./contexts/ProjectContext";
 import type { WorkspaceSelection } from "./components/ProjectSidebar/ProjectSidebar";
 import { LeftSidebar } from "./components/LeftSidebar/LeftSidebar";
@@ -188,7 +189,12 @@ function AppInner() {
 
   const [isMultiProjectWorkspaceModalOpen, setMultiProjectWorkspaceModalOpen] = useState(false);
   const multiProjectWorkspacesEnabled = useExperimentValue(EXPERIMENT_IDS.MULTI_PROJECT_WORKSPACES);
-  const extensionPlatformEnabled = useExperimentValue(EXPERIMENT_IDS.EXTENSION_PLATFORM);
+  const extensionExperimentEnabled = useExperimentValue(EXPERIMENT_IDS.EXTENSION_PLATFORM);
+  const { status: policyStatus, policy } = usePolicy();
+  const extensionPlatformEnabled =
+    extensionExperimentEnabled &&
+    policyStatus.state !== "blocked" &&
+    policy?.extensionPlatform !== false;
 
   // Left sidebar is drag-resizable (mirrors RightSidebar). Width is persisted globally;
   // collapse remains a separate toggle and the drag handle is hidden in mobile-touch overlay mode.

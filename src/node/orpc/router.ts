@@ -5063,7 +5063,10 @@ export const router = (authToken?: string) => {
       list: t
         .input(schemas.extensions.list.input)
         .output(schemas.extensions.list.output)
-        .handler(({ context }) => context.extensionRegistry.getSnapshot()),
+        .handler(
+          ({ context }) =>
+            context.extensionRegistry.getSnapshot() ?? context.extensionRegistry.getCachedSnapshot()
+        ),
       onChanged: t
         .input(schemas.extensions.onChanged.input)
         .output(schemas.extensions.onChanged.output)
