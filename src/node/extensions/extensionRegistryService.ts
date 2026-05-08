@@ -44,6 +44,7 @@ export type UnavailableReason =
   | "disabled"
   | "ungranted"
   | "missing-permissions"
+  | "pending-regrant"
   | "body-failed"
   | "conflict";
 
@@ -507,6 +508,7 @@ export class ExtensionRegistry {
           const permEntry = permResult.contributions.find(
             (pc) => pc.type === c.type && pc.id === c.id
           );
+          if (requiresRegrant(permResult)) continue;
           if (permEntry?.available) allowed.push({ type: c.type, id: c.id });
         }
         if (allowed.length === 0) continue;
@@ -653,6 +655,14 @@ function computePermissions(
   });
 }
 
+function requiresRegrant(permissions: CalculatePermissionsResult): boolean {
+  if (permissions.pendingNew.length > 0) return true;
+  return (
+    permissions.driftStatus === "permissions-changed" ||
+    permissions.driftStatus === "package-renamed"
+  );
+}
+
 function collectUnavailableReasons(
   ext: DiscoveredExtension,
   contribution: DiscoveredContribution,
@@ -666,6 +676,7 @@ function collectUnavailableReasons(
   const permEntry = permResult.contributions.find(
     (pc) => pc.type === contribution.type && pc.id === contribution.id
   );
+  if (requiresRegrant(permResult)) reasons.push("pending-regrant");
   if (permEntry && !permEntry.available) reasons.push("missing-permissions");
   if (ext.enabled && ext.granted && rootTrusted && !contribution.activated) {
     reasons.push("body-failed");

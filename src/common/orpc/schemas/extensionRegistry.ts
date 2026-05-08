@@ -107,6 +107,7 @@ export const UnavailableReasonSchema = z.enum([
   "disabled",
   "ungranted",
   "missing-permissions",
+  "pending-regrant",
   "body-failed",
   "conflict",
 ]);

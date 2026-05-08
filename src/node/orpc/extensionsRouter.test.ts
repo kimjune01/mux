@@ -15,6 +15,7 @@ import type {
 } from "@/node/extensions/extensionDiscoveryService";
 import type { DiscoverFn } from "@/node/extensions/extensionRegistryService";
 import type { ValidatedManifest } from "@/common/extensions/manifestValidator";
+import { hashRequestedPermissions } from "@/common/extensions/permissionCalculator";
 import type { GrantRecord } from "@/common/extensions/globalExtensionState";
 import type { ORPCContext } from "./context";
 import { router } from "./router";
@@ -24,7 +25,7 @@ const FROZEN_NOW = 1_700_000_000_000;
 const SAMPLE_GRANT: GrantRecord = {
   grantedPermissions: ["skill.register"],
   approvedDistributionIdentity: { name: "@author/skill", version: "0.1.0" },
-  requestedPermissionsHash: "test-hash-1",
+  requestedPermissionsHash: hashRequestedPermissions(["skill.register"]),
 };
 
 function makeManifest(

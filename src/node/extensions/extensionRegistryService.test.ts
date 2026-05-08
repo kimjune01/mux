@@ -5,6 +5,7 @@ import * as path from "path";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { extensionPermissionKey } from "@/common/extensions/extensionPermissionKey";
+import { hashRequestedPermissions } from "@/common/extensions/permissionCalculator";
 import { ExtensionRegistry, type DiscoverFn } from "./extensionRegistryService";
 import { createTestExtensionRegistry } from "./testExtensionRegistry";
 import {
@@ -25,7 +26,7 @@ const FROZEN_NOW = 1_700_000_000_000;
 const SAMPLE_GRANT: GrantRecord = {
   grantedPermissions: ["skill.register"],
   approvedDistributionIdentity: { name: "@author/skill", version: "0.1.0" },
-  requestedPermissionsHash: "fingerprint-1",
+  requestedPermissionsHash: hashRequestedPermissions(["skill.register"]),
 };
 
 function makeManifest(
@@ -371,11 +372,19 @@ describe("ExtensionRegistry — bundled policy auto-grant", () => {
     });
     try {
       await env.globalState.setEnabled(duplicateId, true);
-      await env.globalState.setGrant(duplicateId, SAMPLE_GRANT);
       await env.projectState.setRootTrusted(projectRoot.path, true);
       await env.projectState.setEnabled(projectRoot.path, duplicateId, true);
-      await env.projectState.setGrant(projectRoot.path, duplicateId, SAMPLE_GRANT);
       await env.registry.reload();
+      const duplicateGrant: GrantRecord = {
+        ...SAMPLE_GRANT,
+        approvedDistributionIdentity: { name: `@author/${duplicateId}`, version: "0.1.0" },
+      };
+      await env.registry.setGrant({ kind: "global" }, duplicateId, duplicateGrant);
+      await env.registry.setGrant(
+        { kind: "project-local", projectPath },
+        duplicateId,
+        duplicateGrant
+      );
 
       const sources = env.registry.getSkillSources(projectPath);
       expect(sources).toHaveLength(1);
@@ -613,6 +622,19 @@ describe("ExtensionRegistry — state transitions", () => {
     expect(env.registry.getContributions("skills")).toEqual([]);
     const descs = env.registry.getDescriptors("skills");
     expect(descs[0].unavailableReasons).toContain("ungranted");
+  });
+
+  test("package rename drift blocks the Capability Path until re-grant", async () => {
+    await env.registry.setEnabled({ kind: "global" }, "author.skill", true);
+    await env.registry.setGrant({ kind: "global" }, "author.skill", {
+      ...SAMPLE_GRANT,
+      approvedDistributionIdentity: { name: "@renamed/skill", version: "0.1.0" },
+    });
+
+    expect(env.registry.getContributions("skills")).toEqual([]);
+    const descs = env.registry.getDescriptors("skills");
+    expect(descs[0].available).toBe(false);
+    expect(descs[0].unavailableReasons).toContain("pending-regrant");
   });
 
   test("setGrant rejects extensions missing from the live scope", async () => {
