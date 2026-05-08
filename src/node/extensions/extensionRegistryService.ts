@@ -224,7 +224,15 @@ export class ExtensionRegistry {
           continue;
         }
         for (const ext of root.extensions) {
-          projectLocalExtensionIds.add(ext.extensionId);
+          if (
+            ext.contributions.some(
+              (contribution) =>
+                contribution.type === "skills" &&
+                available.has(`${ext.rootId}\0${ext.extensionId}\0${contribution.id}`)
+            )
+          ) {
+            projectLocalExtensionIds.add(ext.extensionId);
+          }
         }
       }
     }

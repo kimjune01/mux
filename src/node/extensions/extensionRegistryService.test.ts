@@ -463,6 +463,75 @@ describe("ExtensionRegistry — bundled policy auto-grant", () => {
     }
   });
 
+  test("getSkillSources keeps global skill when project-local copy is inactive", async () => {
+    const projectPath = await fsp.mkdtemp(
+      path.join(os.tmpdir(), "mux-ext-skills-inactive-project-")
+    );
+    const projectRoot: ExtensionRootDescriptor = {
+      rootId: `project-local:${projectPath}`,
+      kind: "project-local",
+      path: projectPath,
+      trusted: true,
+    };
+    const userRoot: ExtensionRootDescriptor = {
+      rootId: "user-global",
+      kind: "user-global",
+      path: "/user",
+    };
+    const duplicateId = "publisher.inactive";
+    const grant: GrantRecord = {
+      ...SAMPLE_GRANT,
+      approvedDistributionIdentity: { name: `@author/${duplicateId}`, version: "0.1.0" },
+    };
+    const env = await createTestExtensionRegistry({
+      roots: () => [userRoot, projectRoot],
+      discoverFn: () => ({
+        generatedAt: FROZEN_NOW,
+        roots: [
+          makeRoot(userRoot, [
+            makeExtension({
+              extensionId: duplicateId,
+              rootId: userRoot.rootId,
+              rootKind: userRoot.kind,
+              contributions: [
+                { type: "skills", id: "same-skill", bodyRealPath: "/user/same-skill.md" },
+              ],
+            }),
+          ]),
+          makeRoot(projectRoot, [
+            makeExtension({
+              extensionId: duplicateId,
+              rootId: projectRoot.rootId,
+              rootKind: projectRoot.kind,
+              enabled: false,
+              granted: false,
+              activated: false,
+              contributions: [{ type: "skills", id: "same-skill", activated: false }],
+            }),
+          ]),
+        ],
+      }),
+      now: () => FROZEN_NOW,
+    });
+    try {
+      await env.globalState.setEnabled(duplicateId, true);
+      await env.projectState.setRootTrusted(projectRoot.path, true);
+      await env.registry.reload();
+      await env.registry.setGrant(
+        { kind: "global", rootId: userRoot.rootId, rootKind: "user-global" },
+        duplicateId,
+        grant
+      );
+
+      const sources = env.registry.getSkillSources(projectPath);
+      expect(sources).toHaveLength(1);
+      expect(sources[0]?.bodyAbsolutePath).toBe("/user/same-skill.md");
+    } finally {
+      await env.cleanup();
+      await fsp.rm(projectPath, { recursive: true, force: true });
+    }
+  });
+
   test("getSkillSources uses the activation-validated body path", async () => {
     const env = await createTestExtensionRegistry({
       roots: () => [bundledRoot],
