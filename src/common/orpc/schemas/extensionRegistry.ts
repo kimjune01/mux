@@ -98,6 +98,7 @@ export const AvailableContributionSchema = z.object({
   type: z.string(),
   id: z.string(),
   extensionId: ExtensionIdentitySchema,
+  rootId: z.string(),
   rootKind: RootKindSchema,
 });
 

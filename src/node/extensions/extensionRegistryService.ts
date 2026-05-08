@@ -1,5 +1,4 @@
 import { EventEmitter } from "events";
-import { join as pathJoin } from "node:path";
 
 import {
   resolveConflicts,
@@ -213,18 +212,22 @@ export class ExtensionRegistry {
     const available = new Set(
       this.liveSnapshot.availableContributions
         .filter((c) => c.type === "skills")
-        .map((c) => `${c.extensionId}\0${c.id}`)
+        .map((c) => `${c.rootId}\0${c.extensionId}\0${c.id}`)
     );
     const sources: ExtensionSkillSource[] = [];
     for (const root of this.liveSnapshot.roots) {
       for (const ext of root.extensions) {
-        for (const c of ext.manifest.contributions) {
-          if (c.type !== "skills") continue;
-          if (!available.has(`${ext.extensionId}\0${c.id}`)) continue;
-          const descriptor = c.descriptor;
+        for (const contribution of ext.contributions) {
+          if (contribution.type !== "skills") continue;
+          if (!available.has(`${ext.rootId}\0${ext.extensionId}\0${contribution.id}`)) continue;
+          if (!contribution.bodyRealPath) continue;
+          const manifestContribution = ext.manifest.contributions.find(
+            (c) => c.index === contribution.index && c.type === contribution.type
+          );
+          const descriptor = manifestContribution?.descriptor;
+          if (!descriptor) continue;
           const id = typeof descriptor.id === "string" ? descriptor.id : null;
-          const body = typeof descriptor.body === "string" ? descriptor.body : null;
-          if (!id || !body) continue;
+          if (!id) continue;
           const description =
             typeof descriptor.description === "string" ? descriptor.description : "";
           // Authors may set advertise:false to keep a skill invokable but
@@ -238,7 +241,7 @@ export class ExtensionRegistry {
             displayName,
             description,
             advertise,
-            bodyAbsolutePath: pathJoin(ext.packagePath, body),
+            bodyAbsolutePath: contribution.bodyRealPath,
             extensionId: ext.extensionId,
           });
         }
@@ -525,6 +528,7 @@ export class ExtensionRegistry {
         if (allowed.length === 0) continue;
         candidates.push({
           extensionId: ext.extensionId,
+          rootId: ext.rootId,
           rootKind: ext.rootKind,
           isCore: ext.isCore,
           contributions: allowed,

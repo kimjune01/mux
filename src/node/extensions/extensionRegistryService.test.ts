@@ -62,15 +62,28 @@ function makeExtension(opts: {
   enabled?: boolean;
   granted?: boolean;
   activated?: boolean;
-  contributions?: Array<{ type: string; id: string; activated?: boolean; bodyPath?: string }>;
+  contributions?: Array<{
+    type: string;
+    id: string;
+    activated?: boolean;
+    bodyPath?: string;
+    bodyRealPath?: string;
+  }>;
 }): DiscoveredExtension {
-  const contributions = (opts.contributions ?? []).map((c, index) => ({
-    type: c.type,
-    id: c.id,
-    index,
-    bodyPath: c.bodyPath,
-    activated: c.activated ?? opts.activated ?? true,
-  }));
+  const contributions = (opts.contributions ?? []).map((c, index) => {
+    const activated = c.activated ?? opts.activated ?? true;
+    const bodyPath = c.bodyPath ?? `${c.id}.md`;
+    return {
+      type: c.type,
+      id: c.id,
+      index,
+      bodyPath,
+      bodyRealPath: activated
+        ? (c.bodyRealPath ?? `/fake/${opts.extensionId}/${bodyPath}`)
+        : undefined,
+      activated,
+    };
+  });
   return {
     extensionId: opts.extensionId,
     rootId: opts.rootId,
@@ -305,9 +318,107 @@ describe("ExtensionRegistry — bundled policy auto-grant", () => {
       extensionId: "mux.platformdemo",
       advertise: true,
     });
-    // Path must be absolute so agentSkillsService can read it without further
-    // resolution; bodyAbsolutePath = packagePath + descriptor.body.
-    expect(sources[0].bodyAbsolutePath.startsWith("/")).toBe(true);
+    expect(sources[0].bodyAbsolutePath).toBe("/fake/mux.platformdemo/demo.md");
+  });
+
+  test("getSkillSources matches availability by rootId when duplicate extension identities exist", async () => {
+    const projectPath = path.join(
+      os.tmpdir(),
+      `mux-test-extension-project-${Date.now()}-${Math.random().toString(36).slice(2)}`
+    );
+    const projectRoot: ExtensionRootDescriptor = {
+      rootId: `project-local:${projectPath}`,
+      kind: "project-local",
+      path: projectPath,
+      trusted: true,
+    };
+    const userRoot: ExtensionRootDescriptor = {
+      rootId: "user-global",
+      kind: "user-global",
+      path: "/user",
+    };
+    const duplicateId = "publisher.duplicate";
+    const env = await createTestExtensionRegistry({
+      roots: () => [userRoot, projectRoot],
+      discoverFn: () => ({
+        generatedAt: FROZEN_NOW,
+        roots: [
+          makeRoot(userRoot, [
+            makeExtension({
+              extensionId: duplicateId,
+              rootId: userRoot.rootId,
+              rootKind: userRoot.kind,
+              contributions: [
+                { type: "skills", id: "same-skill", bodyRealPath: "/user/same-skill.md" },
+              ],
+            }),
+          ]),
+          makeRoot(projectRoot, [
+            makeExtension({
+              extensionId: duplicateId,
+              rootId: projectRoot.rootId,
+              rootKind: projectRoot.kind,
+              contributions: [
+                { type: "skills", id: "same-skill", bodyRealPath: "/project/same-skill.md" },
+              ],
+            }),
+          ]),
+        ],
+      }),
+      now: () => FROZEN_NOW,
+    });
+    try {
+      await env.globalState.setEnabled(duplicateId, true);
+      await env.globalState.setGrant(duplicateId, SAMPLE_GRANT);
+      await env.projectState.setRootTrusted(projectRoot.path, true);
+      await env.projectState.setEnabled(projectRoot.path, duplicateId, true);
+      await env.projectState.setGrant(projectRoot.path, duplicateId, SAMPLE_GRANT);
+      await env.registry.reload();
+
+      const sources = env.registry.getSkillSources();
+      expect(sources).toHaveLength(1);
+      expect(sources[0]?.bodyAbsolutePath).toBe("/project/same-skill.md");
+    } finally {
+      await env.cleanup();
+      await fsp.rm(projectPath, { recursive: true, force: true });
+    }
+  });
+
+  test("getSkillSources uses the activation-validated body path", async () => {
+    const env = await createTestExtensionRegistry({
+      roots: () => [bundledRoot],
+      discoverFn: () => ({
+        generatedAt: FROZEN_NOW,
+        roots: [
+          makeRoot(bundledRoot, [
+            makeExtension({
+              extensionId: "mux.platformdemo",
+              rootId: bundledRoot.rootId,
+              rootKind: bundledRoot.kind,
+              isCore: true,
+              packageName: "@coder/mux-extension-platform-demo",
+              contributions: [
+                {
+                  type: "skills",
+                  id: "demo",
+                  bodyPath: "raw-demo.md",
+                  bodyRealPath: "/validated/package/raw-demo.md",
+                },
+              ],
+            }),
+          ]),
+        ],
+      }),
+      now: () => FROZEN_NOW,
+    });
+    try {
+      await env.registry.reload();
+      expect(env.registry.getSkillSources()[0]?.bodyAbsolutePath).toBe(
+        "/validated/package/raw-demo.md"
+      );
+    } finally {
+      await env.cleanup();
+    }
   });
 });
 

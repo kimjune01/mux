@@ -7,6 +7,7 @@ export interface CandidateContribution {
 
 export interface CandidateExtension {
   extensionId: string;
+  rootId: string;
   rootKind: RootKind;
   /** Bundled-only flag. A Core Extension's contributions cannot be shadowed. */
   isCore?: boolean;
@@ -17,6 +18,7 @@ export interface AvailableContribution {
   type: string;
   id: string;
   extensionId: string;
+  rootId: string;
   rootKind: RootKind;
 }
 
@@ -107,6 +109,7 @@ export function resolveConflicts(input: ResolveConflictsInput): ResolveConflicts
       type: contribution.type,
       id: contribution.id,
       extensionId: owner.extensionId,
+      rootId: owner.rootId,
       rootKind: owner.rootKind,
     };
   }

@@ -57,6 +57,8 @@ export interface DiscoveredContribution {
   index: number;
   /** Package-relative path for body-bearing types (skills, agents). */
   bodyPath?: string;
+  /** Contained, symlink-checked absolute path validated during Activation Discovery. */
+  bodyRealPath?: string;
   /**
    * True iff Activation Discovery validated this contribution's referenced
    * declarative file (or the type has no referenced files). For pre-activation
@@ -549,7 +551,7 @@ async function activateContribution(
   }
 
   return {
-    contribution: { ...contribution, activated: true },
+    contribution: { ...contribution, bodyRealPath: containResult.value.realPath, activated: true },
     diagnostics,
   };
 }

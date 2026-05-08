@@ -18,11 +18,13 @@ describe("resolveConflicts — no conflicts", () => {
         {
           extensionId: "publisher.foo",
           rootKind: "user-global",
+          rootId: "user-global",
           contributions: [{ type: "skills", id: "foo-skill" }],
         },
         {
           extensionId: "publisher.bar",
           rootKind: "project-local",
+          rootId: "project-local:/repo",
           contributions: [{ type: "agents", id: "bar-agent" }],
         },
       ])
@@ -34,12 +36,14 @@ describe("resolveConflicts — no conflicts", () => {
         id: "foo-skill",
         extensionId: "publisher.foo",
         rootKind: "user-global",
+        rootId: "user-global",
       },
       {
         type: "agents",
         id: "bar-agent",
         extensionId: "publisher.bar",
         rootKind: "project-local",
+        rootId: "project-local:/repo",
       },
     ]);
   });
@@ -52,11 +56,13 @@ describe("resolveConflicts — Extension Identity Conflict", () => {
         {
           extensionId: "publisher.foo",
           rootKind: "user-global",
+          rootId: "user-global",
           contributions: [{ type: "skills", id: "global-skill" }],
         },
         {
           extensionId: "publisher.foo",
           rootKind: "project-local",
+          rootId: "project-local:/repo",
           contributions: [{ type: "skills", id: "project-skill" }],
         },
       ])
@@ -68,6 +74,7 @@ describe("resolveConflicts — Extension Identity Conflict", () => {
         id: "project-skill",
         extensionId: "publisher.foo",
         rootKind: "project-local",
+        rootId: "project-local:/repo",
       },
     ]);
     // Diagnostic emitted on both involved roots so the conflict is not silent.
@@ -92,11 +99,13 @@ describe("resolveConflicts — Extension Identity Conflict", () => {
         {
           extensionId: "publisher.foo",
           rootKind: "user-global",
+          rootId: "user-global",
           contributions: [{ type: "skills", id: "a" }],
         },
         {
           extensionId: "publisher.foo",
           rootKind: "user-global",
+          rootId: "user-global",
           contributions: [{ type: "skills", id: "b" }],
         },
       ])
@@ -115,12 +124,14 @@ describe("resolveConflicts — Extension Identity Conflict", () => {
         {
           extensionId: "mux.platformdemo",
           rootKind: "bundled",
+          rootId: "bundled",
           isCore: true,
           contributions: [{ type: "skills", id: "core-skill" }],
         },
         {
           extensionId: "mux.platformdemo",
           rootKind: "project-local",
+          rootId: "project-local:/repo",
           contributions: [{ type: "skills", id: "squatter-skill" }],
         },
       ])
@@ -131,6 +142,7 @@ describe("resolveConflicts — Extension Identity Conflict", () => {
         id: "core-skill",
         extensionId: "mux.platformdemo",
         rootKind: "bundled",
+        rootId: "bundled",
       },
     ]);
     expect(result.diagnostics.filter((d) => d.code === "extension.identity.conflict")).toHaveLength(
@@ -144,16 +156,19 @@ describe("resolveConflicts — Extension Identity Conflict", () => {
         {
           extensionId: "publisher.foo",
           rootKind: "user-global",
+          rootId: "user-global",
           contributions: [{ type: "skills", id: "foo-a" }],
         },
         {
           extensionId: "publisher.foo",
           rootKind: "user-global",
+          rootId: "user-global",
           contributions: [{ type: "skills", id: "foo-b" }],
         },
         {
           extensionId: "publisher.bar",
           rootKind: "user-global",
+          rootId: "user-global",
           contributions: [{ type: "skills", id: "bar-a" }],
         },
       ])
@@ -164,6 +179,7 @@ describe("resolveConflicts — Extension Identity Conflict", () => {
         id: "bar-a",
         extensionId: "publisher.bar",
         rootKind: "user-global",
+        rootId: "user-global",
       },
     ]);
   });
@@ -176,11 +192,13 @@ describe("resolveConflicts — Contribution Identity Conflict", () => {
         {
           extensionId: "publisher.foo",
           rootKind: "user-global",
+          rootId: "user-global",
           contributions: [{ type: "skills", id: "shared-skill" }],
         },
         {
           extensionId: "publisher.bar",
           rootKind: "project-local",
+          rootId: "project-local:/repo",
           contributions: [{ type: "skills", id: "shared-skill" }],
         },
       ])
@@ -191,6 +209,7 @@ describe("resolveConflicts — Contribution Identity Conflict", () => {
         id: "shared-skill",
         extensionId: "publisher.bar",
         rootKind: "project-local",
+        rootId: "project-local:/repo",
       },
     ]);
     const conflicts = result.diagnostics.filter((d) => d.code === "contribution.identity.conflict");
@@ -216,11 +235,13 @@ describe("resolveConflicts — Contribution Identity Conflict", () => {
         {
           extensionId: "publisher.foo",
           rootKind: "user-global",
+          rootId: "user-global",
           contributions: [{ type: "skills", id: "shared-skill" }],
         },
         {
           extensionId: "publisher.bar",
           rootKind: "user-global",
+          rootId: "user-global",
           contributions: [{ type: "skills", id: "shared-skill" }],
         },
       ])
@@ -237,11 +258,13 @@ describe("resolveConflicts — Contribution Identity Conflict", () => {
         {
           extensionId: "publisher.foo",
           rootKind: "user-global",
+          rootId: "user-global",
           contributions: [{ type: "skills", id: "x" }],
         },
         {
           extensionId: "publisher.bar",
           rootKind: "user-global",
+          rootId: "user-global",
           contributions: [{ type: "agents", id: "x" }],
         },
       ])
@@ -256,12 +279,14 @@ describe("resolveConflicts — Contribution Identity Conflict", () => {
         {
           extensionId: "mux.platformdemo",
           rootKind: "bundled",
+          rootId: "bundled",
           isCore: true,
           contributions: [{ type: "skills", id: "shared-skill" }],
         },
         {
           extensionId: "publisher.squatter",
           rootKind: "project-local",
+          rootId: "project-local:/repo",
           contributions: [{ type: "skills", id: "shared-skill" }],
         },
       ])
@@ -273,6 +298,7 @@ describe("resolveConflicts — Contribution Identity Conflict", () => {
         id: "shared-skill",
         extensionId: "mux.platformdemo",
         rootKind: "bundled",
+        rootId: "bundled",
       },
     ]);
     expect(
@@ -289,16 +315,19 @@ describe("resolveConflicts — Contribution Identity Conflict", () => {
         {
           extensionId: "publisher.foo",
           rootKind: "user-global",
+          rootId: "user-global",
           contributions: [{ type: "skills", id: "shared-skill" }],
         },
         {
           extensionId: "publisher.foo",
           rootKind: "project-local",
+          rootId: "project-local:/repo",
           contributions: [{ type: "skills", id: "alt-skill" }],
         },
         {
           extensionId: "publisher.bar",
           rootKind: "user-global",
+          rootId: "user-global",
           contributions: [{ type: "skills", id: "shared-skill" }],
         },
       ])
@@ -322,11 +351,13 @@ describe("resolveConflicts — diagnostic record shape", () => {
           {
             extensionId: "publisher.foo",
             rootKind: "user-global",
+            rootId: "user-global",
             contributions: [{ type: "skills", id: "x" }],
           },
           {
             extensionId: "publisher.foo",
             rootKind: "user-global",
+            rootId: "user-global",
             contributions: [{ type: "skills", id: "x" }],
           },
         ],
