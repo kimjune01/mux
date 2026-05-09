@@ -57,11 +57,11 @@ describe("policy provider ids", () => {
     }
   });
 
-  test("PolicyFileSchema tolerates unknown forward-compatible fields (passthrough)", () => {
+  test("PolicyFileSchema rejects unknown top-level fields", () => {
     const parsed = PolicyFileSchema.safeParse({
       policy_format_version: "0.1",
-      future_field: { nested: "ignored" },
+      extensionPlatfrom: false,
     });
-    expect(parsed.success).toBe(true);
+    expect(parsed.success).toBe(false);
   });
 });

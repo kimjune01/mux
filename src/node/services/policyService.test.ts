@@ -447,13 +447,12 @@ describe("PolicyService", () => {
     service.dispose();
   });
 
-  test("policy with unknown forward-compatible fields still parses (passthrough)", async () => {
+  test("policy with unknown top-level fields blocks startup", async () => {
     await writeFile(
       policyPath,
       JSON.stringify({
         policy_format_version: "0.1",
-        extensionPlatform: true,
-        future_unknown_field: { nested: "ignored" },
+        extensionPlatfrom: false,
       }),
       "utf-8"
     );
@@ -462,8 +461,12 @@ describe("PolicyService", () => {
     const service = new PolicyService(config);
     await service.initialize();
 
-    expect(service.isEnforced()).toBe(true);
-    expect(service.isExtensionPlatformAllowed()).toBe(true);
+    const status = service.getStatus();
+    expect(status.state).toBe("blocked");
+    if (status.state === "blocked") {
+      expect(status.reason).toContain("Unrecognized key");
+    }
+    expect(service.isExtensionPlatformAllowed()).toBe(false);
     service.dispose();
   });
 });
