@@ -76,6 +76,8 @@ function computeDrift(
   return null;
 }
 
+export { requiresRegrant } from "./permissionDrift";
+
 export function calculatePermissions(input: CalculatePermissionsInput): CalculatePermissionsResult {
   const { manifest, grantRecord } = input;
 

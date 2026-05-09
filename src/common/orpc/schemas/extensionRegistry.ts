@@ -219,13 +219,7 @@ export const extensions = {
     output: z.void(),
   },
   grant: {
-    input: z
-      .object({
-        rootId: z.string().min(1),
-        extensionId: ExtensionIdentitySchema,
-        grant: GrantRecordSchema,
-      })
-      .strict(),
+    input: ExtensionTargetSchema,
     output: z.void(),
   },
   revoke: {

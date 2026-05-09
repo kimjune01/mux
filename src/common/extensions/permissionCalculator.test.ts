@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   calculatePermissions,
   hashRequestedPermissions,
+  requiresRegrant,
   type CalculatePermissionsInput,
   type ContributionPermissionRequirement,
   type GrantRecord,
@@ -165,6 +166,39 @@ describe("calculatePermissions — drift transitions", () => {
     });
     expect(result.driftStatus).toBe("version-changed");
     expect(result.pendingNew).toEqual(["network"]);
+  });
+});
+
+describe("requiresRegrant", () => {
+  test("ignores first-time grants and pure version drift", () => {
+    expect(requiresRegrant(calculatePermissions({ manifest: manifest() }))).toBe(false);
+    expect(
+      requiresRegrant(
+        calculatePermissions({
+          manifest: manifest({ distributionIdentity: DIST_V2 }),
+          grantRecord: grant(),
+        })
+      )
+    ).toBe(false);
+  });
+
+  test("requires consent for permission or package identity drift", () => {
+    expect(
+      requiresRegrant(
+        calculatePermissions({
+          manifest: manifest({ requestedPermissions: ["skill.register", "network"] }),
+          grantRecord: grant(),
+        })
+      )
+    ).toBe(true);
+    expect(
+      requiresRegrant(
+        calculatePermissions({
+          manifest: manifest({ distributionIdentity: DIST_RENAMED }),
+          grantRecord: grant(),
+        })
+      )
+    ).toBe(true);
   });
 });
 

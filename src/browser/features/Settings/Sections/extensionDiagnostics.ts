@@ -1,5 +1,6 @@
 import type { z } from "zod";
 
+import { requiresRegrant } from "@/common/extensions/permissionDrift";
 import {
   extensionIdFromPermissionKey,
   rootIdFromPermissionKey,
@@ -9,10 +10,6 @@ import type * as extensionRegistrySchemas from "@/common/orpc/schemas/extensionR
 type RegistrySnapshot = z.infer<typeof extensionRegistrySchemas.RegistrySnapshotSchema>;
 type RootDiscoveryResult = z.infer<typeof extensionRegistrySchemas.RootDiscoveryResultSchema>;
 type ExtensionDiagnostic = z.infer<typeof extensionRegistrySchemas.ExtensionDiagnosticSchema>;
-type CalculatePermissionsResult = z.infer<
-  typeof extensionRegistrySchemas.CalculatePermissionsResultSchema
->;
-
 /**
  * Diagnostic kinds defined by the v1 surfacing matrix. Each kind maps to a
  * fixed log severity and a fixed set of UI surfaces (header / root subsection
@@ -248,7 +245,7 @@ export function logSnapshotDiagnostics(snapshot: RegistrySnapshot): void {
 
   for (const [permissionKey, permissions] of Object.entries(snapshot.permissions)) {
     if (!permissions) continue;
-    if (hasPendingDrift(permissions)) {
+    if (requiresRegrant(permissions)) {
       const extensionId = extensionIdFromPermissionKey(permissionKey);
       emitSynthetic({
         kind: "drift",
@@ -262,15 +259,6 @@ export function logSnapshotDiagnostics(snapshot: RegistrySnapshot): void {
       });
     }
   }
-}
-
-function hasPendingDrift(permissions: CalculatePermissionsResult): boolean {
-  if (permissions.driftStatus === "fresh") return false;
-  if (permissions.pendingNew.length > 0) return true;
-  return (
-    permissions.driftStatus === "permissions-changed" ||
-    permissions.driftStatus === "package-renamed"
-  );
 }
 
 function findRootIdForExtension(snapshot: RegistrySnapshot, extensionId: string): string | null {

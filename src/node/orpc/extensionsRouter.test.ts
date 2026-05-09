@@ -290,11 +290,12 @@ describe("extensions IPC — trust / untrust", () => {
     expect(snap!.roots[0].trusted).toBe(true);
   });
 
-  test("untrustRoot flips off-disk trust and re-runs reload", async () => {
+  test("untrustRoot flips on-disk trust, project trust, and re-runs reload", async () => {
     await env.registry.reload();
     const client = createRouterClient(router(), { context: makeContext(env) });
     await client.extensions.untrustRoot({ rootId: projectRootId });
 
+    expect(env.config.loadConfigOrDefault().projects.get(projectPath)?.trusted).toBe(false);
     expect(await env.projectState.isRootTrusted(projectPath)).toBe(false);
   });
 
@@ -371,12 +372,11 @@ describe("extensions IPC — enable / disable / grant / revoke", () => {
     await client.extensions.grant({
       rootId: "user-global",
       extensionId: "author.skill",
-      grant: SAMPLE_GRANT,
     });
     const persisted = env.globalState.load().state.extensions["author.skill"]?.grant;
-    // Registry rewrites `requestedPermissionsHash` from the live manifest so
-    // drift detection works correctly; assert everything except the hash and
-    // verify the hash is a canonical SHA-256 instead.
+    // Registry derives the Grant Record from the live manifest so drift
+    // detection works correctly; assert everything except the hash and verify
+    // the hash is a canonical SHA-256 instead.
     expect(persisted).toMatchObject({
       grantedPermissions: SAMPLE_GRANT.grantedPermissions,
       approvedDistributionIdentity: SAMPLE_GRANT.approvedDistributionIdentity,
@@ -452,7 +452,6 @@ describe("extensions IPC — project-local routing", () => {
     await client.extensions.grant({
       rootId: projectRootId,
       extensionId: "author.skill",
-      grant: SAMPLE_GRANT,
     });
 
     const projectState = await env.projectState.load(projectPath);

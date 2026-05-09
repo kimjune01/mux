@@ -20,6 +20,7 @@ import type { z } from "zod";
 
 import { Button } from "@/browser/components/Button/Button";
 import { useCopyToClipboard } from "@/browser/hooks/useCopyToClipboard";
+import { requiresRegrant } from "@/common/extensions/permissionDrift";
 import type * as extensionRegistrySchemas from "@/common/orpc/schemas/extensionRegistry";
 
 type DiscoveredExtension = z.infer<typeof extensionRegistrySchemas.DiscoveredExtensionSchema>;
@@ -28,7 +29,6 @@ type CalculatePermissionsResult = z.infer<
 >;
 type StaleRecord = z.infer<typeof extensionRegistrySchemas.StaleRecordSchema>;
 type ExtensionDiagnostic = z.infer<typeof extensionRegistrySchemas.ExtensionDiagnosticSchema>;
-type GrantRecord = z.infer<typeof extensionRegistrySchemas.GrantRecordSchema>;
 
 // v1 contribution support level by type. Skills are capability-consumed;
 // the rest stay inspection-only until a consumer is wired.
@@ -79,15 +79,6 @@ function hasConflict(extension: DiscoveredExtension): boolean {
 
 function hasBlockingError(extension: DiscoveredExtension): boolean {
   return extension.diagnostics.some((d) => d.severity === "error" && BLOCKING_CODES.has(d.code));
-}
-
-function requiresRegrant(permissions: CalculatePermissionsResult | null): boolean {
-  if (!permissions || permissions.driftStatus === "fresh") return false;
-  if (permissions.pendingNew.length > 0) return true;
-  return (
-    permissions.driftStatus === "permissions-changed" ||
-    permissions.driftStatus === "package-renamed"
-  );
 }
 
 export function computeExtensionStatus({
@@ -469,7 +460,7 @@ export interface ExtensionCardProps {
   onReload: (rootId: string, extensionId: string) => void | Promise<void>;
   onEnable: (rootId: string, extensionId: string) => void | Promise<void>;
   onDisable: (rootId: string, extensionId: string) => void | Promise<void>;
-  onGrant: (rootId: string, extensionId: string, grant: GrantRecord) => void | Promise<void>;
+  onGrant: (rootId: string, extensionId: string) => void | Promise<void>;
   onRevoke: (rootId: string, extensionId: string) => void | Promise<void>;
   /**
    * Opens the Consent Shortcut flow for this extension. Provided by the
@@ -525,20 +516,6 @@ export const ExtensionCard: React.FC<ExtensionCardProps> = ({
       }
     })();
   }, []);
-
-  const buildGrantRecord = useCallback((): GrantRecord => {
-    return {
-      grantedPermissions: extension.manifest.requestedPermissions,
-      approvedDistributionIdentity: {
-        name: extension.packageName,
-        version: extension.packageVersion,
-      },
-      // ExtensionRegistry.setGrant overwrites this with a canonical SHA-256
-      // of the live manifest's normalized requestedPermissions before
-      // persistence, so the placeholder is irrelevant on the wire.
-      requestedPermissionsHash: "",
-    };
-  }, [extension]);
 
   // Three-state grant button per spec: Grant / Re-grant pending / Revoke.
   //   - "fresh" means no Grant Record exists yet → "Grant".
@@ -685,11 +662,7 @@ export const ExtensionCard: React.FC<ExtensionCardProps> = ({
                 variant="default"
                 size="sm"
                 disabled={busy || inspectionOnly}
-                onClick={() =>
-                  wrapBusy(() =>
-                    onGrant(extension.rootId, extension.extensionId, buildGrantRecord())
-                  )
-                }
+                onClick={() => wrapBusy(() => onGrant(extension.rootId, extension.extensionId))}
                 aria-label="Re-grant pending permissions"
               >
                 <ShieldCheck className="h-3.5 w-3.5" />
@@ -724,11 +697,7 @@ export const ExtensionCard: React.FC<ExtensionCardProps> = ({
                   variant="outline"
                   size="sm"
                   disabled={busy || inspectionOnly}
-                  onClick={() =>
-                    wrapBusy(() =>
-                      onGrant(extension.rootId, extension.extensionId, buildGrantRecord())
-                    )
-                  }
+                  onClick={() => wrapBusy(() => onGrant(extension.rootId, extension.extensionId))}
                   aria-label="Grant permissions"
                 >
                   <ShieldCheck className="h-3.5 w-3.5" />

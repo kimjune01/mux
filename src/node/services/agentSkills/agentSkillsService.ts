@@ -1,4 +1,5 @@
 import * as path from "node:path";
+import { constants as fsConstants } from "node:fs";
 import * as fs from "node:fs/promises";
 
 import type { Runtime } from "@/node/runtime/Runtime";
@@ -622,6 +623,51 @@ async function readAgentSkillFromDir(
   };
 }
 
+async function readExtensionSkillBody(bodyAbsolutePath: string): Promise<{
+  content: string;
+  byteSize: number;
+}> {
+  const linkStat = await fs.lstat(bodyAbsolutePath);
+  if (linkStat.isSymbolicLink()) {
+    throw new Error(`Extension skill body cannot be a symlink: ${bodyAbsolutePath}`);
+  }
+
+  const realPath = await fs.realpath(bodyAbsolutePath);
+  if (path.normalize(realPath) !== path.normalize(bodyAbsolutePath)) {
+    throw new Error(`Extension skill body escaped its validated path: ${bodyAbsolutePath}`);
+  }
+
+  const handle = await fs.open(bodyAbsolutePath, fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW);
+  try {
+    const stat = await handle.stat();
+    if (stat.isDirectory()) {
+      throw new Error(`Extension skill body is a directory: ${bodyAbsolutePath}`);
+    }
+    const sizeValidation = validateFileSize({
+      size: stat.size,
+      modifiedTime: stat.mtime,
+      isDirectory: stat.isDirectory(),
+    });
+    if (sizeValidation) {
+      throw new Error(sizeValidation.error);
+    }
+
+    const content = await handle.readFile("utf8");
+    const byteSize = Buffer.byteLength(content, "utf8");
+    const readSizeValidation = validateFileSize({
+      size: byteSize,
+      modifiedTime: stat.mtime,
+      isDirectory: false,
+    });
+    if (readSizeValidation) {
+      throw new Error(readSizeValidation.error);
+    }
+    return { content, byteSize };
+  } finally {
+    await handle.close();
+  }
+}
+
 export async function readAgentSkill(
   runtime: Runtime,
   workspacePath: string,
@@ -692,32 +738,11 @@ export async function readAgentSkill(
   const extensionSkill = (options?.extensionSkills ?? []).find((s) => s.name === name);
   if (extensionSkill) {
     try {
-      const linkStat = await fs.lstat(extensionSkill.bodyAbsolutePath);
-      if (linkStat.isSymbolicLink()) {
-        throw new Error(
-          `Extension skill body cannot be a symlink: ${extensionSkill.bodyAbsolutePath}`
-        );
-      }
-      const realPath = await fs.realpath(extensionSkill.bodyAbsolutePath);
-      if (path.normalize(realPath) !== path.normalize(extensionSkill.bodyAbsolutePath)) {
-        throw new Error(
-          `Extension skill body escaped its validated path: ${extensionSkill.bodyAbsolutePath}`
-        );
-      }
-      const stat = await fs.stat(extensionSkill.bodyAbsolutePath);
-      const sizeValidation = validateFileSize({
-        size: stat.size,
-        modifiedTime: stat.mtime,
-        isDirectory: stat.isDirectory(),
-      });
-      if (sizeValidation) {
-        throw new Error(sizeValidation.error);
-      }
-      const content = await fs.readFile(extensionSkill.bodyAbsolutePath, "utf8");
+      const { content, byteSize } = await readExtensionSkillBody(extensionSkill.bodyAbsolutePath);
       const parsed = content.startsWith("---")
         ? parseSkillMarkdown({
             content,
-            byteSize: stat.size,
+            byteSize,
             directoryName: name,
           })
         : {

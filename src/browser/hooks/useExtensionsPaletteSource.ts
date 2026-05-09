@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { z } from "zod";
 
+import { requiresRegrant } from "@/common/extensions/permissionDrift";
 import type { APIClient } from "@/browser/contexts/API";
 import { useAPI } from "@/browser/contexts/API";
 import {
@@ -27,19 +28,9 @@ function resolveRoots(snapshot: RegistrySnapshot | null): ResolvedRoots {
   const bundled = snapshot.roots.find((r) => r.kind === "bundled") ?? null;
   const project = snapshot.roots.find((r) => r.kind === "project-local") ?? null;
 
-  let driftPending = false;
-  for (const result of Object.values(snapshot.permissions)) {
-    if (!result) continue;
-    if (result.driftStatus === "fresh") continue;
-    if (
-      result.pendingNew.length > 0 ||
-      result.driftStatus === "permissions-changed" ||
-      result.driftStatus === "package-renamed"
-    ) {
-      driftPending = true;
-      break;
-    }
-  }
+  const driftPending = Object.values(snapshot.permissions).some((result) =>
+    requiresRegrant(result)
+  );
 
   return {
     userMissing: user != null && !user.rootExists,

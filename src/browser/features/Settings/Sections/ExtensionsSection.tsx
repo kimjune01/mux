@@ -27,6 +27,7 @@ import {
   KEYBINDS,
   matchesKeybind,
 } from "@/browser/utils/ui/keybinds";
+import { requiresRegrant } from "@/common/extensions/permissionDrift";
 import { extensionPermissionKey } from "@/common/extensions/extensionPermissionKey";
 import type * as extensionRegistrySchemas from "@/common/orpc/schemas/extensionRegistry";
 import { ConsentShortcutModal } from "./ConsentShortcutModal";
@@ -43,7 +44,6 @@ type DiscoveredExtension = z.infer<typeof extensionRegistrySchemas.DiscoveredExt
 type CalculatePermissionsResult = z.infer<
   typeof extensionRegistrySchemas.CalculatePermissionsResultSchema
 >;
-type GrantRecord = z.infer<typeof extensionRegistrySchemas.GrantRecordSchema>;
 type StaleRecord = z.infer<typeof extensionRegistrySchemas.StaleRecordSchema>;
 
 const ROOT_LABELS: Record<RootKind, string> = {
@@ -113,22 +113,14 @@ function getRootSections(
 
 function hasPendingPermissionDrift(snapshot: RegistrySnapshot | null): boolean {
   if (!snapshot) return false;
-  for (const result of Object.values(snapshot.permissions)) {
-    if (!result) continue;
-    if (result.driftStatus === "fresh") continue;
-    if (result.pendingNew.length > 0) return true;
-    if (result.driftStatus === "permissions-changed" || result.driftStatus === "package-renamed") {
-      return true;
-    }
-  }
-  return false;
+  return Object.values(snapshot.permissions).some((result) => requiresRegrant(result));
 }
 
 interface ExtensionActionHandlers {
   onReload: (rootId: string, extensionId: string) => void | Promise<void>;
   onEnable: (rootId: string, extensionId: string) => void | Promise<void>;
   onDisable: (rootId: string, extensionId: string) => void | Promise<void>;
-  onGrant: (rootId: string, extensionId: string, grant: GrantRecord) => void | Promise<void>;
+  onGrant: (rootId: string, extensionId: string) => void | Promise<void>;
   onRevoke: (rootId: string, extensionId: string) => void | Promise<void>;
   onQuickSetup: (rootId: string, extensionId: string) => void;
 }
@@ -599,10 +591,8 @@ export const ExtensionsSection: React.FC = () => {
     [api, runExtensionAction]
   );
   const handleGrantExtension = useCallback(
-    (rootId: string, extensionId: string, grant: GrantRecord) =>
-      runExtensionAction("grant extension", () =>
-        api!.extensions.grant({ rootId, extensionId, grant })
-      ),
+    (rootId: string, extensionId: string) =>
+      runExtensionAction("grant extension", () => api!.extensions.grant({ rootId, extensionId })),
     [api, runExtensionAction]
   );
   const handleReloadExtension = useCallback(
@@ -723,23 +713,9 @@ export const ExtensionsSection: React.FC = () => {
           extensionId: target.extension.extensionId,
         });
       }
-      // `manifest.requestedPermissions` already carries the normalized set
-      // (operational + inferred registration) per ManifestValidator, so this
-      // is the correct grant payload. The backend recomputes
-      // `requestedPermissionsHash` against the live manifest in setGrant —
-      // see the comment there — so the placeholder we send is overwritten
-      // before persistence and drift detection stays correct.
       await api.extensions.grant({
         rootId: target.extension.rootId,
         extensionId: target.extension.extensionId,
-        grant: {
-          grantedPermissions: target.extension.manifest.requestedPermissions,
-          approvedDistributionIdentity: {
-            name: target.extension.packageName,
-            version: target.extension.packageVersion,
-          },
-          requestedPermissionsHash: "",
-        },
       });
     } catch (err) {
       setActionError(err instanceof Error ? err.message : "Failed to apply consent shortcut");
@@ -1132,6 +1108,7 @@ function describeDestructiveAction(action: DestructiveAction): DestructiveDialog
         description: `Untrusting ${action.rootPath} switches every Extension under that root into inspection-only mode.`,
         consequences: [
           "Extensions in this root run in inspection-only mode.",
+          "Project-wide trust is revoked, so repo-controlled hooks and scripts stay disabled.",
           "Any active enable / grant state is suspended until the root is trusted again.",
           "Existing Grant Records remain on disk and are restored when trust is re-applied.",
         ],

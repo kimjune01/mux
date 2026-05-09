@@ -172,9 +172,10 @@ async function resolveAgentDiscoveryContext(
   return { runtime, discoveryPath: input.projectPath!, projectPath: input.projectPath! };
 }
 
-async function trustProjectForExtensionRoot(
+async function setProjectTrustForExtensionRoot(
   context: ORPCContext,
-  projectPath: string
+  projectPath: string,
+  trusted: boolean
 ): Promise<void> {
   await context.config.editConfig((config) => {
     const normalizedPath = stripTrailingSlashes(projectPath);
@@ -183,7 +184,7 @@ async function trustProjectForExtensionRoot(
       project = { workspaces: [] };
       config.projects.set(normalizedPath, project);
     }
-    project.trusted = true;
+    project.trusted = trusted;
     return config;
   });
 }
@@ -5196,7 +5197,7 @@ export const router = (authToken?: string) => {
         .output(schemas.extensions.trustRoot.output)
         .handler(async ({ context, input }) => {
           const scope = resolveProjectLocalExtensionScopeOrThrow(context, input.rootId);
-          await trustProjectForExtensionRoot(context, scope.projectPath);
+          await setProjectTrustForExtensionRoot(context, scope.projectPath, true);
           await context.extensionRegistry.trustRoot(scope.projectPath);
         }),
       untrustRoot: t
@@ -5204,6 +5205,7 @@ export const router = (authToken?: string) => {
         .output(schemas.extensions.untrustRoot.output)
         .handler(async ({ context, input }) => {
           const scope = resolveProjectLocalExtensionScopeOrThrow(context, input.rootId);
+          await setProjectTrustForExtensionRoot(context, scope.projectPath, false);
           await context.extensionRegistry.untrustRoot(scope.projectPath);
         }),
       enable: t
@@ -5225,7 +5227,7 @@ export const router = (authToken?: string) => {
         .output(schemas.extensions.grant.output)
         .handler(async ({ context, input }) => {
           const scope = resolveExtensionScopeOrThrow(context, input.rootId);
-          await context.extensionRegistry.setGrant(scope, input.extensionId, input.grant);
+          await context.extensionRegistry.setGrant(scope, input.extensionId);
         }),
       revoke: t
         .input(schemas.extensions.revoke.input)

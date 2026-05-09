@@ -16,6 +16,7 @@ import {
 import {
   calculatePermissions,
   hashRequestedPermissions,
+  requiresRegrant,
   type CalculatePermissionsResult,
   type ContributionPermissionRequirement,
 } from "@/common/extensions/permissionCalculator";
@@ -368,16 +369,12 @@ export class ExtensionRegistry {
     });
   }
 
-  async setGrant(scope: ExtensionScope, extensionId: string, _grant: GrantRecord): Promise<void> {
+  async setGrant(scope: ExtensionScope, extensionId: string): Promise<void> {
     return this.enqueue(async () => {
-      // The backend is authoritative for `requestedPermissionsHash`: the
-      // frontend can't reproduce the canonical SHA-256 without a Node
-      // `crypto` import, and the hash is what drift detection compares
-      // against on the next reload. We hash the live manifest's normalized
-      // requested-permission set so a future manifest that adds a new
-      // permission produces a `permissions-changed` drift, and so the
-      // post-grant `driftStatus` reads `fresh` instead of inheriting the
-      // empty/wrong value the frontend sent.
+      // The backend is authoritative for grant material. The IPC request names
+      // only the target Extension; we derive permissions and distribution
+      // identity from the live manifest so stale renderer state cannot grant a
+      // different package or permission set.
       if (!this.liveSnapshot) {
         await this.runReload();
       }
@@ -746,15 +743,6 @@ function computePermissions(
     },
     grantRecord: effectiveGrant,
   });
-}
-
-function requiresRegrant(permissions: CalculatePermissionsResult): boolean {
-  if (permissions.driftStatus === "fresh") return false;
-  if (permissions.pendingNew.length > 0) return true;
-  return (
-    permissions.driftStatus === "permissions-changed" ||
-    permissions.driftStatus === "package-renamed"
-  );
 }
 
 function collectUnavailableReasons(

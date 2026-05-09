@@ -385,12 +385,7 @@ describe("ExtensionRegistry — capability vs inspection paths", () => {
       );
       await env.registry.setGrant(
         { kind: "global", rootId: "user-global", rootKind: "user-global" },
-        "author.agent",
-        {
-          ...SAMPLE_GRANT,
-          grantedPermissions: ["agent.register"],
-          approvedDistributionIdentity: { name: "@author/agent", version: "0.1.0" },
-        }
+        "author.agent"
       );
 
       expect(env.registry.getContributions("agents")).toEqual([]);
@@ -612,16 +607,8 @@ describe("ExtensionRegistry — bundled policy auto-grant", () => {
       await env.projectState.setRootTrusted(projectRoot.path, true);
       await env.projectState.setEnabled(projectRoot.path, duplicateId, true);
       await env.registry.reload();
-      const duplicateGrant: GrantRecord = {
-        ...SAMPLE_GRANT,
-        approvedDistributionIdentity: { name: `@author/${duplicateId}`, version: "0.1.0" },
-      };
-      await env.registry.setGrant({ kind: "global" }, duplicateId, duplicateGrant);
-      await env.registry.setGrant(
-        { kind: "project-local", projectPath },
-        duplicateId,
-        duplicateGrant
-      );
+      await env.registry.setGrant({ kind: "global" }, duplicateId);
+      await env.registry.setGrant({ kind: "project-local", projectPath }, duplicateId);
 
       const sources = env.registry.getSkillSources(projectPath);
       expect(sources).toHaveLength(1);
@@ -681,16 +668,9 @@ describe("ExtensionRegistry — bundled policy auto-grant", () => {
       await env.registry.reload();
       await env.registry.setGrant(
         { kind: "global", rootId: userRoot.rootId, rootKind: "user-global" },
-        "publisher.global",
-        {
-          ...SAMPLE_GRANT,
-          approvedDistributionIdentity: { name: "@author/publisher.global", version: "0.1.0" },
-        }
+        "publisher.global"
       );
-      await env.registry.setGrant({ kind: "project-local", projectPath }, "publisher.project", {
-        ...SAMPLE_GRANT,
-        approvedDistributionIdentity: { name: "@author/publisher.project", version: "0.1.0" },
-      });
+      await env.registry.setGrant({ kind: "project-local", projectPath }, "publisher.project");
 
       const sources = env.registry.getSkillSources(projectPath);
       expect(sources).toHaveLength(1);
@@ -717,10 +697,6 @@ describe("ExtensionRegistry — bundled policy auto-grant", () => {
       path: "/user",
     };
     const duplicateId = "publisher.inactive";
-    const grant: GrantRecord = {
-      ...SAMPLE_GRANT,
-      approvedDistributionIdentity: { name: `@author/${duplicateId}`, version: "0.1.0" },
-    };
     const env = await createTestExtensionRegistry({
       roots: () => [userRoot, projectRoot],
       discoverFn: () => ({
@@ -757,8 +733,7 @@ describe("ExtensionRegistry — bundled policy auto-grant", () => {
       await env.registry.reload();
       await env.registry.setGrant(
         { kind: "global", rootId: userRoot.rootId, rootKind: "user-global" },
-        duplicateId,
-        grant
+        duplicateId
       );
 
       const sources = env.registry.getSkillSources(projectPath);
@@ -864,7 +839,7 @@ describe("ExtensionRegistry — state transitions", () => {
   test("enable + grant promotes the contribution into the Capability Path", async () => {
     await env.registry.setEnabled({ kind: "global" }, "author.skill", true);
     expect(env.registry.getContributions("skills")).toEqual([]);
-    await env.registry.setGrant({ kind: "global" }, "author.skill", SAMPLE_GRANT);
+    await env.registry.setGrant({ kind: "global" }, "author.skill");
     const contribs = env.registry.getContributions("skills");
     expect(contribs).toHaveLength(1);
     expect(contribs[0]).toMatchObject({ type: "skills", id: "alpha" });
@@ -909,7 +884,7 @@ describe("ExtensionRegistry — state transitions", () => {
     });
     try {
       await env.registry.setEnabled({ kind: "global" }, "author.skill", true);
-      await env.registry.setGrant({ kind: "global" }, "author.skill", SAMPLE_GRANT);
+      await env.registry.setGrant({ kind: "global" }, "author.skill");
 
       const descs = env.registry.getDescriptors("skills");
       expect(descs).toHaveLength(1);
@@ -962,7 +937,7 @@ describe("ExtensionRegistry — state transitions", () => {
     });
     try {
       await env.registry.setEnabled({ kind: "global" }, "author.skill", true);
-      await env.registry.setGrant({ kind: "global" }, "author.skill", SAMPLE_GRANT);
+      await env.registry.setGrant({ kind: "global" }, "author.skill");
 
       const contributions = env.registry.getContributions("skills");
       expect(contributions).toHaveLength(1);
@@ -977,7 +952,7 @@ describe("ExtensionRegistry — state transitions", () => {
 
   test("disable removes from Capability Path but Inspection Path retains with reason", async () => {
     await env.registry.setEnabled({ kind: "global" }, "author.skill", true);
-    await env.registry.setGrant({ kind: "global" }, "author.skill", SAMPLE_GRANT);
+    await env.registry.setGrant({ kind: "global" }, "author.skill");
     expect(env.registry.getContributions("skills")).toHaveLength(1);
 
     await env.registry.setEnabled({ kind: "global" }, "author.skill", false);
@@ -990,7 +965,7 @@ describe("ExtensionRegistry — state transitions", () => {
 
   test("removeGrant drops Capability Path; Inspection Path shows ungranted", async () => {
     await env.registry.setEnabled({ kind: "global" }, "author.skill", true);
-    await env.registry.setGrant({ kind: "global" }, "author.skill", SAMPLE_GRANT);
+    await env.registry.setGrant({ kind: "global" }, "author.skill");
     expect(env.registry.getContributions("skills")).toHaveLength(1);
 
     await env.registry.removeGrant({ kind: "global" }, "author.skill");
@@ -1002,24 +977,18 @@ describe("ExtensionRegistry — state transitions", () => {
   test("setGrant reloads before live manifest lookup when only cache/empty live state exists", async () => {
     await env.registry.setGrant(
       { kind: "global", rootId: "user-global", rootKind: "user-global" },
-      "author.skill",
-      SAMPLE_GRANT
+      "author.skill"
     );
 
     expect(env.globalState.load().state.extensions["author.skill"]?.grant).toBeDefined();
     expect(env.registry.getSnapshot()?.roots[0].extensions[0].extensionId).toBe("author.skill");
   });
 
-  test("setGrant replaces stale payload fields with live manifest fields", async () => {
+  test("setGrant persists live manifest fields", async () => {
     await env.registry.reload();
     await env.registry.setGrant(
       { kind: "global", rootId: "user-global", rootKind: "user-global" },
-      "author.skill",
-      {
-        grantedPermissions: [],
-        approvedDistributionIdentity: { name: "@stale/package", version: "9.9.9" },
-        requestedPermissionsHash: "stale",
-      }
+      "author.skill"
     );
 
     const persisted = env.globalState.load().state.extensions["author.skill"]?.grant;
@@ -1087,12 +1056,7 @@ describe("ExtensionRegistry — state transitions", () => {
       await env.registry.reload();
       await env.registry.setGrant(
         { kind: "global", rootId: userRoot.rootId, rootKind: "user-global" },
-        extensionId,
-        {
-          ...SAMPLE_GRANT,
-          approvedDistributionIdentity: { name: "@author/user-same", version: "0.1.0" },
-          requestedPermissionsHash: "",
-        }
+        extensionId
       );
 
       const persisted = env.globalState.load().state.extensions[extensionId]?.grant;
@@ -1114,7 +1078,7 @@ describe("ExtensionRegistry — state transitions", () => {
 
     let error: unknown;
     try {
-      await env.registry.setGrant({ kind: "global" }, "author.missing", SAMPLE_GRANT);
+      await env.registry.setGrant({ kind: "global" }, "author.missing");
     } catch (err) {
       error = err;
     }
@@ -1124,16 +1088,9 @@ describe("ExtensionRegistry — state transitions", () => {
     expect(env.globalState.load().state.extensions["author.missing"]?.grant).toBeUndefined();
   });
 
-  // The frontend Consent Shortcut sends `requestedPermissionsHash: ""` because
-  // the renderer can't reproduce the canonical SHA-256. setGrant must rewrite
-  // it against the live manifest so the very next reload reads `driftStatus:
-  // null` (fresh) instead of `permissions-changed`.
-  test("setGrant overwrites requestedPermissionsHash with a canonical hash of the live manifest", async () => {
+  test("setGrant stores a canonical requestedPermissionsHash from the live manifest", async () => {
     await env.registry.setEnabled({ kind: "global" }, "author.skill", true);
-    await env.registry.setGrant({ kind: "global" }, "author.skill", {
-      ...SAMPLE_GRANT,
-      requestedPermissionsHash: "",
-    });
+    await env.registry.setGrant({ kind: "global" }, "author.skill");
 
     const persisted = env.globalState.load().state.extensions["author.skill"]?.grant;
     expect(persisted?.requestedPermissionsHash).not.toBe("");
@@ -1420,7 +1377,7 @@ describe("ExtensionRegistry — multi-window propagation", () => {
       expect(bReg.getContributions("skills")).toEqual([]);
 
       await aReg.setEnabled({ kind: "global" }, "author.skill", true);
-      await aReg.setGrant({ kind: "global" }, "author.skill", SAMPLE_GRANT);
+      await aReg.setGrant({ kind: "global" }, "author.skill");
       expect(aReg.getContributions("skills")).toHaveLength(1);
 
       // B has not yet reloaded; it still sees the prior snapshot.

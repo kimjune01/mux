@@ -25,7 +25,7 @@ interface MockAPIClient {
     untrustRoot: (input: { rootId: string }) => Promise<void>;
     enable: (input: { rootId: string; extensionId: string }) => Promise<void>;
     disable: (input: { rootId: string; extensionId: string }) => Promise<void>;
-    grant: (input: { rootId: string; extensionId: string; grant: unknown }) => Promise<void>;
+    grant: (input: { rootId: string; extensionId: string }) => Promise<void>;
     revoke: (input: { rootId: string; extensionId: string }) => Promise<void>;
     forgetStale: (input: { rootId: string; extensionId: string }) => Promise<void>;
   };
