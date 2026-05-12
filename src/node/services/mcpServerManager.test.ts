@@ -1746,4 +1746,50 @@ describe("wrapMCPTools", () => {
     const wrapped = wrapMCPTools({ noExec: tool });
     expect(wrapped.noExec).toBe(tool);
   });
+
+  test("strips empty string arguments before invoking original execute", async () => {
+    const executeMock = mock((args: Record<string, unknown>) => {
+      return Promise.resolve({ content: [{ type: "text", text: JSON.stringify(args) }] });
+    });
+
+    const tool = {
+      execute: executeMock,
+      parameters: {},
+    } as unknown as Tool;
+
+    const wrapped = wrapMCPTools({ testTool: tool });
+
+    await wrapped.testTool.execute!(
+      {
+        project_id: "42332",
+        assignee_id: "",
+        author_id: "",
+        author_username: "",
+        iteration_id: "",
+        search: "",
+        labels: [],
+        state: null,
+      },
+      {} as never
+    );
+
+    expect(executeMock).toHaveBeenCalledTimes(1);
+    const receivedArgs = executeMock.mock.calls[0]?.[0] as Record<string, unknown>;
+
+    // Empty strings should be stripped
+    expect(receivedArgs.assignee_id).toBeUndefined();
+    expect(receivedArgs.author_id).toBeUndefined();
+    expect(receivedArgs.author_username).toBeUndefined();
+    expect(receivedArgs.iteration_id).toBeUndefined();
+    expect(receivedArgs.search).toBeUndefined();
+
+    // Non-empty strings should be preserved
+    expect(receivedArgs.project_id).toBe("42332");
+
+    // Empty arrays should be preserved
+    expect(receivedArgs.labels).toEqual([]);
+
+    // null values should be preserved
+    expect(receivedArgs.state).toBeNull();
+  });
 });

@@ -126,6 +126,24 @@ function shouldRecycleClientAfterToolError(error: unknown): boolean {
 }
 
 /**
+ * Sanitize MCP tool arguments by removing empty strings.
+ * LLMs often emit empty strings for optional parameters they don't have values for,
+ * but many REST-backed MCP servers treat empty strings as present-but-invalid.
+ * This normalization strips empty string values while preserving null, empty arrays, etc.
+ */
+function sanitizeToolArgs(args: Record<string, unknown>): Record<string, unknown> {
+  const sanitized: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(args)) {
+    if (value === "") {
+      // Skip empty strings - they're almost always LLM artifacts for optional params
+      continue;
+    }
+    sanitized[key] = value;
+  }
+  return sanitized;
+}
+
+/**
  * Wrap MCP tools to transform their results to AI SDK format.
  * This ensures image content is properly converted to media type.
  */
@@ -156,8 +174,12 @@ export function wrapMCPTools(
               ? (context as { abortSignal?: AbortSignal }).abortSignal
               : undefined;
 
+          // Sanitize args to strip empty strings that LLMs commonly emit for optional params
+          const sanitizedArgs =
+            args && typeof args === "object" ? sanitizeToolArgs(args as Record<string, unknown>) : args;
+
           const result: unknown = await runMCPToolWithDeadline(
-            () => Promise.resolve(originalExecute(args, context)) as Promise<unknown>,
+            () => Promise.resolve(originalExecute(sanitizedArgs, context)) as Promise<unknown>,
             { toolName, timeoutMs: MCP_TOOL_CALL_TIMEOUT_MS, signal: abortSignal }
           );
           return transformMCPResult(result as MCPCallToolResult);
