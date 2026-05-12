@@ -36,6 +36,7 @@ import {
   isInitOutput,
   isInitStart,
   isAdvisorPhaseEvent,
+  isMonitorMatchEvent,
   isBashOutputEvent,
   isTaskCreatedEvent,
   isMuxMessage,
@@ -3652,6 +3653,7 @@ export class WorkspaceStore {
     return (
       data.type in this.bufferedEventHandlers ||
       data.type === "bash-output" ||
+      data.type === "monitor-match" ||
       data.type === "advisor-phase" ||
       data.type === "task-created"
     );
@@ -3911,6 +3913,13 @@ export class WorkspaceStore {
 
       // High-frequency: throttle UI updates like other delta-style events.
       this.scheduleIdleStateBump(workspaceId);
+      return;
+    }
+
+    if (isMonitorMatchEvent(data)) {
+      // BackgroundBashStore owns process-list monitor counters via backgroundBashes.subscribe.
+      // This chat event is still delivered so reconnect/replay buffering recognizes it.
+      this.states.bump(workspaceId);
       return;
     }
 
